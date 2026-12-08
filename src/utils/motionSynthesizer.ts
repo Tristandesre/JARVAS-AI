@@ -3,10 +3,14 @@ import { generateChoreographyPose } from './poseTracker';
 import { applyCameraTransform } from './cameraMotionEstimator';
 
 export interface SynthesizerResult {
+  mediaId?: string;
+  sourceEngine?: 'wan-2.2-animate' | 'mimicmotion-comfyui';
+  aspectRatio?: '9:16' | '16:9' | '1:1';
   videoBlob: Blob;
   videoUrl: string;
   duration: number;
   previewThumbnail: string;
+  vaultMediaId?: string;
   telemetry: {
     fps: number;
     resolution: string;
@@ -87,8 +91,20 @@ export async function synthesizeMotionVideo(
   stageBgImg: HTMLImageElement | null,
   onProgress: (p: PipelineProgress) => void
 ): Promise<SynthesizerResult> {
-  const width = settings.quality === '1080p' ? 1920 : 1280;
-  const height = settings.quality === '1080p' ? 1080 : 720;
+  const is1080 = settings.quality === '1080p';
+  const ratio = settings.aspectRatio || '9:16';
+  const width =
+    ratio === '9:16'
+      ? is1080 ? 1080 : 720
+      : ratio === '1:1'
+      ? is1080 ? 1080 : 720
+      : is1080 ? 1920 : 1280;
+  const height =
+    ratio === '9:16'
+      ? is1080 ? 1920 : 1280
+      : ratio === '1:1'
+      ? is1080 ? 1080 : 720
+      : is1080 ? 1080 : 720;
   const duration = Math.min(settings.duration, 30);
   const fps = 30;
   const totalFrames = Math.floor(duration * fps);

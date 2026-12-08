@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated creator profile, plan tier, and credit allowance",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "planTier": { "type": "string", "enum": ["free", "creator", "pro", "studio"] },
+        "creditsRemaining": { "type": "number" },
+        "monthlyQuota": { "type": "number" },
+        "preferredEngine": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "email", "planTier", "creditsRemaining", "monthlyQuota", "preferredEngine", "createdAt", "updatedAt"]
+    },
+    "StudioProject": {
+      "title": "StudioProject",
+      "description": "Saved dance transfer or story series project entry in My Projects",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["dance", "story"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+        "thumbnailUrl": { "type": "string", "maxLength": 200000 },
+        "configSummary": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "title", "status", "configSummary", "createdAt", "updatedAt"]
+    },
+    "CharacterProfile": {
+      "title": "CharacterProfile",
+      "description": "Consistent recurring character profile reused across story episodes and dance projects",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 100 },
+        "appearancePrompt": { "type": "string", "maxLength": 1500 },
+        "hairStyle": { "type": "string", "maxLength": 200 },
+        "outfit": { "type": "string", "maxLength": 400 },
+        "voiceName": { "type": "string", "enum": ["Kore", "Puck", "Charon", "Fenrir", "Zephyr"] },
+        "referenceImageUrl": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "role", "appearancePrompt", "hairStyle", "outfit", "voiceName", "createdAt", "updatedAt"]
+    },
+    "StoryProject": {
+      "title": "StoryProject",
+      "description": "Written story configuration, extracted characters, locations, and series plan",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "genre": { "type": "string", "maxLength": 64 },
+        "animationStyle": { "type": "string", "maxLength": 64 },
+        "episodeDurationMin": { "type": "number" },
+        "episodeCount": { "type": "number" },
+        "language": { "type": "string", "maxLength": 64 },
+        "narrationVoice": { "type": "string", "enum": ["Kore", "Puck", "Charon", "Fenrir", "Zephyr"] },
+        "aspectRatio": { "type": "string", "enum": ["9:16", "16:9", "1:1"] },
+        "quality": { "type": "string", "enum": ["720p", "1080p"] },
+        "storyText": { "type": "string", "maxLength": 25000 },
+        "synopsis": { "type": "string", "maxLength": 2000 },
+        "locations": { "type": "array" },
+        "characterIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "planned", "rendering", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "genre",
+        "animationStyle",
+        "episodeDurationMin",
+        "episodeCount",
+        "language",
+        "narrationVoice",
+        "aspectRatio",
+        "quality",
+        "storyText",
+        "synopsis",
+        "locations",
+        "characterIds",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoryEpisode": {
+      "title": "StoryEpisode",
+      "description": "Individual episode breakdown with scenes, narration, dialogue, music cues, and assembly status",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "storyId": { "type": "string", "maxLength": 128 },
+        "episodeNumber": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "openingNote": { "type": "string", "maxLength": 800 },
+        "closingNote": { "type": "string", "maxLength": 800 },
+        "cliffhanger": { "type": "string", "maxLength": 600 },
+        "musicMood": { "type": "string", "maxLength": 200 },
+        "scenes": { "type": "array" },
+        "status": { "type": "string", "enum": ["scripted", "audio_ready", "assembled", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "storyId",
+        "episodeNumber",
+        "title",
+        "description",
+        "openingNote",
+        "closingNote",
+        "musicMood",
+        "scenes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RenderJob": {
+      "title": "RenderJob",
+      "description": "Active or historical rendering queue job for Dance Transfer or Story Video Assembly",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "module": { "type": "string", "enum": ["dance", "story"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "provider": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["queued", "processing", "completed", "failed", "setup_required"] },
+        "progress": { "type": "number" },
+        "outputMediaId": { "type": "string", "maxLength": 128 },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "module", "title", "provider", "status", "progress", "createdAt", "updatedAt"]
+    },
+    "DownloadRecord": {
+      "title": "DownloadRecord",
+      "description": "Download history record for exported dance videos and assembled story episodes",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "module": { "type": "string", "enum": ["dance", "story"] },
+        "format": { "type": "string", "maxLength": 32 },
+        "aspectRatio": { "type": "string", "enum": ["9:16", "16:9", "1:1"] },
+        "quality": { "type": "string", "enum": ["720p", "1080p"] },
+        "mediaId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "module", "format", "aspectRatio", "quality", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account profile, plan tier, and credit allowance"
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/StudioProject" },
+      "description": "User saved dance and story studio projects"
+    },
+    "/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/CharacterProfile" },
+      "description": "Consistent recurring character library profiles"
+    },
+    "/storyProjects/{storyId}": {
+      "schema": { "$ref": "#/entities/StoryProject" },
+      "description": "AI Story Studio series definitions"
+    },
+    "/storyProjects/{storyId}/episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/StoryEpisode" },
+      "description": "Episodes belonging to a parent StoryProject"
+    },
+    "/renderJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/RenderJob" },
+      "description": "Video rendering queue and job telemetry"
+    },
+    "/downloads/{downloadId}": {
+      "schema": { "$ref": "#/entities/DownloadRecord" },
+      "description": "Exported video download history"
+    }
+  }
+}

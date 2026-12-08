@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Upload, Film, Play, Pause, CheckCircle2, AlertTriangle, Eye, Flame, Disc, Smartphone } from 'lucide-react';
-import { PresetDance, SkeletonPose } from '../types';
+import { Upload, Film, Play, Pause, AlertTriangle, Eye, Disc, RefreshCw } from 'lucide-react';
+import { PresetDance } from '../types';
+import { PRESET_DANCES } from '../data/choreographyCatalog';
 import { generateChoreographyPose, renderPoseOnCanvas } from '../utils/poseTracker';
 
 interface VideoUploadCardProps {
@@ -10,61 +11,6 @@ interface VideoUploadCardProps {
   selectedPreset: PresetDance | null;
   onSelectPreset: (preset: PresetDance) => void;
 }
-
-const PRESET_DANCES: PresetDance[] = [
-  {
-    id: 'cyber-kpop',
-    title: 'Cyber K-Pop Wave',
-    genre: 'K-Pop / Wave',
-    duration: 15,
-    bpm: 128,
-    difficulty: 'Intermediate',
-    description: 'Crisp synchronous arm isolations, fluid body wave, and sharp pelvic rhythm accents.',
-    signatureMoves: ['Fluid Torso Wave', 'Synchronized Shoulder Snap', 'Cross-Step Glide'],
-    cameraStyle: '3D Push-In Zooms & Lateral Tracking Pans',
-    expressionStyle: 'Confident Stage Smile & Eyebrow Accents',
-    previewColor: '#8b5cf6',
-  },
-  {
-    id: 'urban-hiphop',
-    title: 'Urban Street Bounce',
-    genre: 'Hip-Hop & Groove',
-    duration: 18,
-    bpm: 104,
-    difficulty: 'Advanced',
-    description: 'Dynamic low center-of-gravity chest bounce, rapid foot glides, and stylized isolation freezes.',
-    signatureMoves: ['Double Chest Pop', 'Heel-Toe Slide', 'Low Center Poly-Bounce'],
-    cameraStyle: 'Low-Angle Tilt & Rhythmic Beat Jars',
-    expressionStyle: 'Focused Chin-Up Swagger & Eye Contact',
-    previewColor: '#06b6d4',
-  },
-  {
-    id: 'neon-shuffle',
-    title: 'Neon Shuffle & Glide',
-    genre: 'EDM / Cutting Shapes',
-    duration: 14,
-    bpm: 132,
-    difficulty: 'Intermediate',
-    description: 'Fast-paced rhythmic running man footwork, clean T-steps, and weight-shifting spin turns.',
-    signatureMoves: ['Running Man Sprint', 'Micro T-Step', '360° Float Spin'],
-    cameraStyle: 'Wide Horizon Tracking & Ground Framing',
-    expressionStyle: 'High-Energy Smile & Rapid Gaze Tracking',
-    previewColor: '#ec4899',
-  },
-  {
-    id: 'electro-popping',
-    title: 'Electro Funk Popping',
-    genre: 'Funk / Robotic Animation',
-    duration: 16,
-    bpm: 118,
-    difficulty: 'Expert',
-    description: 'Precision muscular hits, geometric arm tutting, robotic joint isolation, and clean head snaps.',
-    signatureMoves: ['Forearm Tutting Grid', 'Chest Contraction Hit', 'Wave Isolation Pass'],
-    cameraStyle: 'Punch-Zooms on Downbeats & Locked Tripod',
-    expressionStyle: 'Robotic Eye Isolation & Sharp Snaps',
-    previewColor: '#3b82f6',
-  },
-];
 
 export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
   videoSrc,
@@ -82,6 +28,7 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
   const [showSkeletonOverlay, setShowSkeletonOverlay] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [warningDuration, setWarningDuration] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   useEffect(() => {
     let animId: number;
@@ -93,17 +40,16 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
         if (ctx) {
           const width = canvas.width;
           const height = canvas.height;
-
           ctx.clearRect(0, 0, width, height);
 
           const t = videoRef.current ? videoRef.current.currentTime : currentTime;
 
           if (!videoSrc) {
-            ctx.fillStyle = '#090c16';
+            ctx.fillStyle = '#080a12';
             ctx.fillRect(0, 0, width, height);
 
             const grad = ctx.createRadialGradient(width / 2, height * 0.4, 20, width / 2, height * 0.5, width * 0.5);
-            grad.addColorStop(0, 'rgba(139, 92, 246, 0.2)');
+            grad.addColorStop(0, 'rgba(99, 102, 241, 0.18)');
             grad.addColorStop(1, 'transparent');
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, width, height);
@@ -122,7 +68,7 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
         }
       }
 
-      if (isPlaying) {
+      if (isPlaying && !videoSrc) {
         setCurrentTime((prev) => {
           const dur = videoDuration || 15;
           const next = prev + 0.033;
@@ -145,10 +91,11 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
 
   const processVideoFile = (file: File) => {
     if (!file.type.match(/^video\//i) && !file.name.match(/\.(mp4|mov|webm)$/i)) {
-      alert('Please upload a valid MP4 or MOV dance video.');
+      setUploadError('Please upload a valid MP4, MOV, or WebM reference dance video.');
       return;
     }
 
+    setUploadError(null);
     const url = URL.createObjectURL(file);
     const tempVideo = document.createElement('video');
     tempVideo.preload = 'metadata';
@@ -157,15 +104,26 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
     tempVideo.onloadedmetadata = () => {
       const duration = tempVideo.duration;
       if (duration > 30.5) {
-        setWarningDuration(`Reference video is ${duration.toFixed(1)}s. JARVAS AI automatically trims to first 30.0s.`);
+        setWarningDuration(`Reference clip is ${duration.toFixed(1)}s. DanceMotion AI trims output to 30.0s.`);
       } else {
         setWarningDuration(null);
       }
 
+      setIsPlaying(false);
+      setCurrentTime(0);
       onVideoSelected(url, file, {
         duration: Math.min(duration, 30),
       });
     };
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processVideoFile(file);
+    }
   };
 
   const togglePlay = () => {
@@ -173,7 +131,7 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
       if (isPlaying) {
         videoRef.current.pause();
       } else {
-        videoRef.current.play();
+        videoRef.current.play().catch(() => {});
       }
     }
     setIsPlaying(!isPlaying);
@@ -184,6 +142,7 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
     setCurrentTime(0);
     setIsPlaying(true);
     setWarningDuration(null);
+    setUploadError(null);
     onVideoSelected('', undefined, {
       duration: preset.duration,
       styleId: preset.id,
@@ -192,53 +151,71 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
   };
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col h-full border border-purple-500/20 shadow-xl bg-gradient-to-b from-[#0e111d] to-[#090b14]">
+    <div className="studio-panel rounded-2xl p-4 sm:p-5 flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-mono text-xs font-bold">
-            02
+      <div className="flex items-center justify-between pb-3 border-b border-white/10 gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-300 font-mono text-xs font-bold shrink-0">
+            01
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-white tracking-wide uppercase font-sans">
-              Dance Reference Video
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-white tracking-wide uppercase truncate">
+              Reference Dance Video
             </h3>
-            <p className="text-xs text-slate-400">
-              Upload MP4/MOV from Android gallery or pick preset
+            <p className="text-xs text-slate-400 truncate">
+              Upload MP4/MOV/WebM choreography to transfer onto your photo
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
-            MAX 30s
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[11px] font-mono text-slate-400">
+            {Math.round(videoDuration || 15)}s / 30s
           </span>
           <button
             type="button"
             onClick={() => setShowSkeletonOverlay(!showSkeletonOverlay)}
-            className={`px-2 py-1 rounded-lg text-[11px] font-mono border transition-colors flex items-center gap-1 min-h-[36px] ${
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono border transition-colors flex items-center gap-1 whitespace-nowrap min-h-[34px] ${
               showSkeletonOverlay
-                ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40'
-                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-300'
+                ? 'bg-indigo-950/60 text-indigo-300 border-indigo-500/40'
+                : 'bg-[#0b0d15] text-slate-400 border-white/10 hover:text-slate-200'
             }`}
-            title="Toggle real-time pose tracking skeleton"
+            title="Toggle pose skeleton preview"
           >
             <Eye className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Pose Mesh</span>
+            <span className="hidden sm:inline">Pose Overlay</span>
           </button>
         </div>
       </div>
 
+      {uploadError && (
+        <div className="mt-3 p-2.5 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-red-200">
+          {uploadError}
+        </div>
+      )}
+
       {warningDuration && (
-        <div className="mt-3 p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
+        <div className="mt-3 p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
           <span>{warningDuration}</span>
         </div>
       )}
 
-      {/* Main Video Viewport / Canvas */}
-      <div className="mt-4 flex-1 flex flex-col">
-        <div className="relative rounded-xl overflow-hidden bg-black/80 border border-purple-500/30 min-h-[260px] sm:min-h-[300px] max-h-[380px] flex items-center justify-center group">
+      {/* Main Video Viewport / Dropzone */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className="mt-4 flex-1 flex flex-col"
+      >
+        <div
+          className={`relative rounded-xl overflow-hidden bg-black/90 border min-h-[260px] sm:min-h-[300px] max-h-[360px] flex items-center justify-center transition-colors ${
+            isDragging ? 'border-indigo-400 bg-indigo-950/20' : 'border-white/10'
+          }`}
+        >
           {videoSrc ? (
             <video
               ref={videoRef}
@@ -248,11 +225,10 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
               onTimeUpdate={() => {
                 if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
               }}
-              className="w-full h-full object-contain max-h-[380px]"
+              className="w-full h-full object-contain max-h-[360px]"
             />
           ) : null}
 
-          {/* Canvas for Skeleton Mesh Overlay or Procedural Dance Demo */}
           <canvas
             ref={canvasRef}
             width={640}
@@ -262,56 +238,62 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
             }`}
           />
 
-          {/* Top Info Bar */}
-          <div className="absolute top-3 inset-x-3 flex items-center justify-between pointer-events-none">
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-black/80 backdrop-blur-md border border-slate-800 text-[11px] font-mono text-slate-300">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-              <span className="truncate max-w-[140px] sm:max-w-none">{selectedPreset?.title || 'Custom Video'}</span>
-              <span>·</span>
-              <span className="text-cyan-400 font-bold">{selectedPreset?.bpm || 124} BPM</span>
+          {/* Top Bar inside Viewport */}
+          <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
+            <div className="px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/10 text-[11px] font-mono text-slate-200 truncate">
+              {videoSrc
+                ? 'Uploaded Reference Clip'
+                : `${selectedPreset?.title || 'Choreography'} · ${selectedPreset?.bpm || 128} BPM (Preview)`}
             </div>
 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="pointer-events-auto px-3 py-1.5 text-xs text-slate-200 bg-slate-900/90 hover:bg-slate-800 rounded-lg border border-slate-700 transition-colors min-h-[36px] flex items-center gap-1.5"
+              className="pointer-events-auto px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600/90 hover:bg-indigo-500 rounded-lg border border-indigo-400/40 transition-colors min-h-[34px] flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Film className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Gallery</span>
+              {videoSrc ? <RefreshCw className="w-3.5 h-3.5" /> : <Upload className="w-3.5 h-3.5" />}
+              <span>{videoSrc ? 'Replace Video' : 'Upload Video'}</span>
             </button>
           </div>
 
-          {/* Bottom Video Controls */}
-          <div className="absolute bottom-3 inset-x-3 p-2.5 rounded-lg bg-black/85 backdrop-blur-md border border-slate-800 flex items-center gap-3">
+          {!videoSrc && (
+            <div className="absolute top-1/2 -translate-y-1/2 pointer-events-none text-center px-4">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/75 border border-white/10 text-[11px] text-slate-300">
+                <Film className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Drop MP4/MOV reference video or click Upload Video</span>
+              </div>
+            </div>
+          )}
+
+          {/* Bottom Video Playback Controls */}
+          <div className="absolute bottom-3 inset-x-3 p-2.5 rounded-xl bg-black/85 backdrop-blur-md border border-white/10 flex items-center gap-3">
             <button
               type="button"
               onClick={togglePlay}
-              className="w-10 h-10 rounded-xl bg-purple-600 hover:bg-purple-500 text-white flex items-center justify-center transition-transform active:scale-95 shrink-0"
+              className="w-10 h-10 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center transition-colors shrink-0"
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
             </button>
 
-            {/* Timecode & Scrubber */}
             <div className="flex-1 flex flex-col gap-1">
               <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                 <span>00:{Math.floor(currentTime).toString().padStart(2, '0')}</span>
-                <span className="text-purple-400 font-semibold truncate hidden sm:inline">
-                  33-Joint Kinematics Tracking Active
+                <span className="text-slate-300 truncate hidden sm:inline">
+                  {videoSrc ? 'Dance Reference Ready' : 'Skeleton Motion Preview'}
                 </span>
                 <span>00:{Math.floor(videoDuration || 15).toString().padStart(2, '0')}</span>
               </div>
-              <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
                 <div
-                  className="bg-gradient-to-r from-purple-500 to-cyan-400 h-full rounded-full transition-all duration-75"
-                  style={{ width: `${(currentTime / (videoDuration || 15)) * 100}%` }}
+                  className="bg-gradient-to-r from-violet-500 to-blue-400 h-full rounded-full transition-all duration-75"
+                  style={{ width: `${Math.min(100, (currentTime / (videoDuration || 15)) * 100)}%` }}
                 />
               </div>
             </div>
           </div>
         </div>
 
-        {/* Hidden video input for Android gallery */}
         <input
           ref={fileInputRef}
           type="file"
@@ -320,14 +302,14 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
           className="hidden"
         />
 
-        {/* Preset Dance Routine Selector */}
-        <div className="mt-4 pt-3 border-t border-slate-800/80">
+        {/* Preset Choreography Motion Styles */}
+        <div className="mt-4 pt-3 border-t border-white/10">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider font-mono flex items-center gap-1.5">
-              <Disc className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Or Choose Dance Routine</span>
+              <Disc className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Choreography Motion Profiles</span>
             </span>
-            <span className="text-[10px] text-cyan-400 font-mono">Max 30s</span>
+            <span className="text-[11px] text-slate-500 font-mono">Upload MP4/MOV to generate</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -338,21 +320,18 @@ export const VideoUploadCard: React.FC<VideoUploadCardProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => handleSelectPresetRoutine(preset)}
-                  className={`p-2.5 rounded-xl border text-left transition-all min-h-[48px] active:scale-[0.98] ${
+                  className={`p-2.5 rounded-xl border text-left transition-all min-h-[52px] ${
                     isSelected
-                      ? 'border-cyan-500 bg-cyan-950/30 shadow-sm shadow-cyan-500/20 ring-1 ring-cyan-500/30'
-                      : 'border-slate-800 hover:border-slate-700 bg-slate-900/40'
+                      ? 'border-indigo-400/60 bg-indigo-950/35'
+                      : 'border-white/10 hover:border-white/20 bg-[#0c0f18]'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-white truncate">{preset.title}</span>
-                    <span className="text-[10px] font-mono text-cyan-400 shrink-0">{preset.bpm} BPM</span>
+                    <span className="text-[10px] font-mono text-indigo-300 shrink-0">{preset.bpm} BPM</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5 truncate">{preset.genre}</div>
-                  <div className="flex items-center gap-1 text-[9px] text-slate-500 mt-1 font-mono">
-                    <span>{preset.duration}s</span>
-                    <span>·</span>
-                    <span>{preset.difficulty}</span>
+                  <div className="text-[10px] text-slate-400 mt-0.5 truncate">
+                    {preset.genre} · {preset.duration}s
                   </div>
                 </button>
               );

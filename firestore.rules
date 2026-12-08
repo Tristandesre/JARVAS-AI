@@ -1,0 +1,369 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Startup Connectivity Check
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Entity Validators
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'email', 'planTier', 'creditsRemaining',
+          'monthlyQuota', 'preferredEngine', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'photoURL', 'planTier',
+          'creditsRemaining', 'monthlyQuota', 'preferredEngine', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidString(data.displayName, 1, 120)
+        && isValidString(data.email, 3, 200)
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048))
+        && data.planTier in ['free', 'creator', 'pro', 'studio']
+        && data.creditsRemaining is number && data.creditsRemaining >= 0 && data.creditsRemaining <= 100000
+        && data.monthlyQuota is number && data.monthlyQuota >= 0 && data.monthlyQuota <= 100000
+        && isValidString(data.preferredEngine, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudioProject(data) {
+      return data.keys().hasAll(['ownerId', 'type', 'title', 'status', 'configSummary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'title', 'status', 'thumbnailUrl', 'configSummary', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.type in ['dance', 'story']
+        && isValidString(data.title, 1, 180)
+        && data.status in ['draft', 'active', 'archived']
+        && (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 200000))
+        && isValidString(data.configSummary, 0, 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCharacterProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'role', 'appearancePrompt', 'hairStyle',
+          'outfit', 'voiceName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'role', 'appearancePrompt', 'hairStyle',
+          'outfit', 'voiceName', 'referenceImageUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.role, 1, 100)
+        && isValidString(data.appearancePrompt, 1, 1500)
+        && isValidString(data.hairStyle, 0, 200)
+        && isValidString(data.outfit, 0, 400)
+        && data.voiceName in ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']
+        && (!('referenceImageUrl' in data) || (data.referenceImageUrl is string && data.referenceImageUrl.size() <= 200000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStringArray(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidStoryProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'genre', 'animationStyle', 'episodeDurationMin',
+          'episodeCount', 'language', 'narrationVoice', 'aspectRatio', 'quality',
+          'storyText', 'synopsis', 'locations', 'characterIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'genre', 'animationStyle', 'episodeDurationMin',
+          'episodeCount', 'language', 'narrationVoice', 'aspectRatio', 'quality',
+          'storyText', 'synopsis', 'locations', 'characterIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 180)
+        && isValidString(data.genre, 1, 64)
+        && isValidString(data.animationStyle, 1, 64)
+        && data.episodeDurationMin is number && data.episodeDurationMin >= 1 && data.episodeDurationMin <= 30
+        && data.episodeCount is number && data.episodeCount >= 1 && data.episodeCount <= 20
+        && isValidString(data.language, 1, 64)
+        && data.narrationVoice in ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']
+        && data.aspectRatio in ['9:16', '16:9', '1:1']
+        && data.quality in ['720p', '1080p']
+        && isValidString(data.storyText, 1, 25000)
+        && isValidString(data.synopsis, 0, 2000)
+        && isValidStringArray(data.locations, 20)
+        && isValidStringArray(data.characterIds, 20)
+        && data.status in ['draft', 'planned', 'rendering', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryEpisode(data, parentStoryId) {
+      return data.keys().hasAll([
+          'ownerId', 'storyId', 'episodeNumber', 'title', 'description',
+          'openingNote', 'closingNote', 'musicMood', 'scenes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'storyId', 'episodeNumber', 'title', 'description',
+          'openingNote', 'closingNote', 'cliffhanger', 'musicMood', 'scenes',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.storyId == parentStoryId
+        && data.episodeNumber is number && data.episodeNumber >= 1 && data.episodeNumber <= 50
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.description, 0, 1200)
+        && isValidString(data.openingNote, 0, 800)
+        && isValidString(data.closingNote, 0, 800)
+        && (!('cliffhanger' in data) || (data.cliffhanger is string && data.cliffhanger.size() <= 600))
+        && isValidString(data.musicMood, 0, 200)
+        && data.scenes is list && data.scenes.size() <= 30 && (data.scenes.size() == 0 || data.scenes[0] is map)
+        && data.status in ['scripted', 'audio_ready', 'assembled', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRenderJob(data) {
+      return data.keys().hasAll(['ownerId', 'module', 'title', 'provider', 'status', 'progress', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'module', 'title', 'provider', 'status', 'progress', 'outputMediaId', 'errorMessage', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.module in ['dance', 'story']
+        && isValidString(data.title, 1, 180)
+        && isValidString(data.provider, 1, 80)
+        && data.status in ['queued', 'processing', 'completed', 'failed', 'setup_required']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && (!('outputMediaId' in data) || (data.outputMediaId is string && data.outputMediaId.size() <= 128))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDownloadRecord(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'module', 'format', 'aspectRatio', 'quality', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'module', 'format', 'aspectRatio', 'quality', 'mediaId', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 180)
+        && data.module in ['dance', 'story']
+        && isValidString(data.format, 1, 32)
+        && data.aspectRatio in ['9:16', '16:9', '1:1']
+        && data.quality in ['720p', '1080p']
+        && (!('mediaId' in data) || (data.mediaId is string && data.mediaId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    // 1. User Accounts (Strict Owner PII Isolation & Anti-Escalation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().planTier == 'free'
+        && incoming().creditsRemaining == 25
+        && incoming().monthlyQuota == 25
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Preferences Only (planTier & quotas remain locked)
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredEngine', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // 2. Unified Studio Projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidStudioProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'archived'
+        && isValidStudioProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().type == existing().type
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'thumbnailUrl', 'configSummary', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isOwner(existing().ownerId);
+    }
+
+    // 3. Consistent Character Library
+    match /characters/{characterId} {
+      allow get: if isValidId(characterId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(characterId)
+        && isValidCharacterProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(characterId)
+        && isOwner(existing().ownerId)
+        && isValidCharacterProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'role', 'appearancePrompt', 'hairStyle', 'outfit',
+            'voiceName', 'referenceImageUrl', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(characterId) && isOwner(existing().ownerId);
+    }
+
+    // 4. Story Studio Projects & Episodes (Master Gate)
+    match /storyProjects/{storyId} {
+      allow get: if isValidId(storyId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(storyId)
+        && isValidStoryProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(storyId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'completed'
+        && isValidStoryProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'synopsis', 'locations', 'characterIds', 'status', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'genre', 'animationStyle', 'episodeDurationMin', 'episodeCount',
+            'language', 'narrationVoice', 'aspectRatio', 'quality', 'storyText', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(storyId) && isOwner(existing().ownerId);
+
+      match /episodes/{episodeId} {
+        allow get: if isValidId(storyId)
+          && isValidId(episodeId)
+          && isOwner(existing().ownerId)
+          && get(/databases/$(database)/documents/storyProjects/$(storyId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(storyId)
+          && isValidId(episodeId)
+          && isValidStoryEpisode(incoming(), storyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/storyProjects/$(storyId)).data.ownerId == request.auth.uid;
+        allow update: if isVerifiedUser()
+          && isValidId(storyId)
+          && isValidId(episodeId)
+          && isOwner(existing().ownerId)
+          && existing().status != 'completed'
+          && isValidStoryEpisode(incoming(), storyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().storyId == existing().storyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/storyProjects/$(storyId)).data.ownerId == request.auth.uid
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'openingNote', 'closingNote', 'cliffhanger',
+              'musicMood', 'scenes', 'status', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(storyId)
+          && isValidId(episodeId)
+          && isOwner(existing().ownerId)
+          && get(/databases/$(database)/documents/storyProjects/$(storyId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // 5. Video Rendering Queue Jobs (Terminal Lock)
+    match /renderJobs/{jobId} {
+      allow get: if isValidId(jobId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(jobId)
+        && isValidRenderJob(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(jobId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'completed'
+        && existing().status != 'failed'
+        && isValidRenderJob(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().module == existing().module
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progress', 'outputMediaId', 'errorMessage', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(jobId) && isOwner(existing().ownerId);
+    }
+
+    // 6. Download History Records (Immutable Audit Trail)
+    match /downloads/{downloadId} {
+      allow get: if isValidId(downloadId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(downloadId)
+        && isValidDownloadRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(downloadId) && isOwner(existing().ownerId);
+    }
+  }
+}

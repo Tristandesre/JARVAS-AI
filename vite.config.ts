@@ -14,9 +14,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'JARVAS AI - Motion Transfer Studio',
-          short_name: 'JARVAS AI',
-          description: 'AI dance motion transfer and neural video generation studio for Android and desktop.',
+          name: 'MotionVerse AI — AI Film & Motion Studio',
+          short_name: 'MotionVerse AI',
+          description: 'AI Dance Motion Transfer and Story-to-Video Episode Creation Platform.',
           theme_color: '#07080d',
           background_color: '#07080d',
           display: 'standalone',
@@ -45,6 +45,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -85,12 +86,13 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      hmr: false as const,
+      ws: false as const,
+      watch: null,
     },
   };
 });

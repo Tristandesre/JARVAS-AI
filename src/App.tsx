@@ -1,84 +1,142 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Sparkles,
-  Zap,
-  ArrowRight,
-  ShieldCheck,
-  Film,
-  Layers,
-  Info,
-  CheckCircle2,
-  AlertCircle,
-  Lock,
-  Camera,
-  Smile,
-  Hand,
-  Server,
-  Smartphone,
-  Download,
-  Terminal,
-  ExternalLink,
   Cpu,
-  FileText,
-  Image as ImageIcon
+  Server,
+  Zap,
+  Home,
+  Compass,
+  FolderOpen,
+  User as UserIcon,
+  Plus,
+  Video,
+  Image as ImageIcon,
+  Activity,
+  Sparkles,
+  Clapperboard,
+  X,
 } from 'lucide-react';
-import { Navbar } from './components/Navbar';
-import { ImageUploadCard } from './components/ImageUploadCard';
-import { VideoUploadCard } from './components/VideoUploadCard';
-import { SettingsPanel } from './components/SettingsPanel';
+import { Sidebar, MobileTopMenuStrip } from './components/Sidebar';
+import { TopNav } from './components/TopNav';
+import { JarvasHomeView } from './components/JarvasHomeView';
 import { PipelineModal } from './components/PipelineModal';
-import { ResultWorkspace } from './components/ResultWorkspace';
 import { ArchitectureSpecsModal } from './components/ArchitectureSpecsModal';
-import { GenerationSettings, MotionAnalysisData, PipelineProgress, PresetDance } from './types';
-import { synthesizeMotionVideo, SynthesizerResult } from './utils/motionSynthesizer';
+import { SocialAccountsPanel } from './components/SocialAccountsPanel';
+import { PublishingDashboard } from './components/PublishingDashboard';
+import { PublishModal } from './components/PublishModal';
+import { StoryStudioView } from './components/StoryStudioView';
+import { VideoGenerationView } from './components/VideoGenerationView';
+import { MotionControlView } from './components/MotionControlView';
+import { ImageGenerationView, AIAvatarView } from './components/ImageAndAvatarViews';
+import { CanvasWorkspaceView } from './components/CanvasWorkspaceView';
+import { AssetsAndProjectsView } from './components/AssetsAndProjectsView';
+import { JarvasChatDrawer } from './components/JarvasChatDrawer';
+import {
+  AllToolsDirectoryView,
+  ApiDeveloperView,
+  MySpaceView,
+  OmniStudioView,
+} from './components/AllToolsAndApiViews';
+import {
+  ExploreAndCommunityView,
+  HelpSupportView,
+  NotificationsView,
+} from './components/CommunityAndSupportViews';
+import {
+  CharacterLibraryView,
+  PricingPlansView,
+  RenderQueueView,
+} from './components/DashboardWorkspaceViews';
+import { HistoryActivityView } from './components/StudioViews';
+import { ExploreTemplateItem, PRESET_DANCES } from './data/choreographyCatalog';
+import {
+  AppNotification,
+  DashboardPayload,
+  GenerationHistoryEntry,
+  GenerationSettings,
+  LocalAssetItem,
+  MotionAnalysisData,
+  MotionEngineStatusPayload,
+  PipelineProgress,
+  PresetDance,
+  ProductionCapabilitiesPayload,
+  SidebarTab,
+  SocialPlatform,
+  TrendCarouselItem,
+  VaultMediaItem,
+} from './types';
+import { SynthesizerResult } from './utils/motionSynthesizer';
+import { apiFetch, ensureOwnerSession, fileToDataUrl } from './utils/apiClient';
+import { useFirebase } from './contexts/FirebaseContext';
 
 const DEFAULT_SETTINGS: GenerationSettings = {
-  generationType: 'motion-control',
-  klingModel: 'kling-v2-6',
-  aspectRatio: '16:9',
-  negativePrompt: 'low quality, blurry, distorted face, extra limbs, bad anatomy, deformed fingers, artifacts',
-  cfgScale: 0.5,
-  quality: '1080p',
-  motionAccuracy: 'High',
+  aspectRatio: '9:16',
+  quality: '720p',
+  motionAccuracy: 'Standard',
+  motionStrength: 0.9,
+  danceSpeed: 1,
   duration: 15,
-  backgroundMode: 'cyber_stage',
-  identityWeight: 0.98,
+  backgroundMode: 'preserve_subject',
+  identityWeight: 0.96,
+  preserveOriginalClothing: true,
   temporalSmoothing: true,
   enableCameraMotionTransfer: true,
   enableFacialExpressions: true,
   enableHandTracking: true,
-  engineMode: 'kling_official', // Kling AI Motion Control as Primary Engine
+  engineMode: 'wan_replicate',
   localBackendUrl: 'http://127.0.0.1:8000',
-  prompt: 'A cinematic high-quality dance performance, photorealistic lighting, faithful choreographic motion transfer, sharp details, 8k resolution',
   characterOrientation: 'video',
   keepAudio: true,
-  mode: 'pro',
   bodyMotion: true,
   faceMotion: true,
   headMotion: true,
   cameraMotion: true,
 };
 
+function readStorageArray<T>(key: string, fallback: T[]): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function App() {
+  const {
+    user,
+    account,
+    projects,
+    downloads,
+    signInWithGoogle,
+    signOutUser,
+    saveStudioProject,
+    createRenderJob,
+    updateRenderJob,
+    updateUserPreferences,
+  } = useFirebase();
+
+  const [activeTab, setActiveTab] = useState<SidebarTab>('home');
+  const [feedTab, setFeedTab] = useState<'Recommended' | 'Follows' | 'Events'>('Recommended');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedModel, setSelectedModel] = useState('wan-2.1-t2v-480p');
+  const [videoGenInitialMode, setVideoGenInitialMode] = useState<
+    'text-to-video' | 'image-to-video' | 'reference-to-video'
+  >('text-to-video');
+  const [videoGenInitialPrompt, setVideoGenInitialPrompt] = useState<string | undefined>(undefined);
+  const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+
+  // Motion Control State
   const [characterImageSrc, setCharacterImageSrc] = useState<string | null>(
     '/src/assets/images/demo_portrait_urban_1794171584540.jpg'
   );
   const [characterFile, setCharacterFile] = useState<File | undefined>();
   const [referenceVideoSrc, setReferenceVideoSrc] = useState<string | null>(null);
+  const [referenceVideoFile, setReferenceVideoFile] = useState<File | undefined>();
   const [referenceVideoDuration, setReferenceVideoDuration] = useState<number>(15);
-  const [selectedPreset, setSelectedPreset] = useState<PresetDance | null>({
-    id: 'cyber-kpop',
-    title: 'Cyber K-Pop Wave',
-    genre: 'K-Pop / Wave',
-    duration: 15,
-    bpm: 128,
-    difficulty: 'Intermediate',
-    description: 'Crisp synchronous arm isolations, fluid body wave, and sharp pelvic rhythm accents.',
-    signatureMoves: ['Fluid Torso Wave', 'Synchronized Shoulder Snap', 'Cross-Step Glide'],
-    cameraStyle: '3D Push-In Zooms & Lateral Tracking Pans',
-    expressionStyle: 'Confident Stage Smile & Eyebrow Accents',
-    previewColor: '#8b5cf6',
-  });
+  const [selectedPreset, setSelectedPreset] = useState<PresetDance | null>(PRESET_DANCES[0]);
 
   const [settings, setSettings] = useState<GenerationSettings>(DEFAULT_SETTINGS);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -87,81 +145,170 @@ export default function App() {
     percent: 0,
     currentAction: '',
   });
-  const [analysisData, setAnalysisData] = useState<MotionAnalysisData | null>(null);
+  const [analysisData] = useState<MotionAnalysisData | null>(null);
   const [generationResult, setGenerationResult] = useState<SynthesizerResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [klingErrorNotice, setKlingErrorNotice] = useState<{ message: string; code?: string } | null>(null);
+  const [projectSavedNotice, setProjectSavedNotice] = useState<string | null>(null);
+  const [engineNotice, setEngineNotice] = useState<{
+    title: string;
+    message: string;
+    requirements?: string[];
+  } | null>(null);
   const [isArchModalOpen, setIsArchModalOpen] = useState(false);
-  const [fastApiConnected, setFastApiConnected] = useState<boolean | null>(null);
 
-  const [stageBgImg, setStageBgImg] = useState<HTMLImageElement | null>(null);
+  const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() =>
+    readStorageArray<string>('jarvas_fav_media_v1', [])
+  );
+  const [generationHistory, setGenerationHistory] = useState<GenerationHistoryEntry[]>(() =>
+    readStorageArray<GenerationHistoryEntry>('jarvas_history_v1', [])
+  );
+  const [localAssets, setLocalAssets] = useState<LocalAssetItem[]>(() =>
+    readStorageArray<LocalAssetItem>('jarvas_assets_v1', [])
+  );
+  const [notifications, setNotifications] = useState<AppNotification[]>(() =>
+    readStorageArray<AppNotification>('jarvas_notifs_v1', [
+      {
+        id: 'welcome_jarvas',
+        title: 'JARVAS Motion Control 3.0 Ready',
+        detail: 'Motion Control 3.0, Dance Clone, Story Mode, and Gemini 4 Hydrogen Assistant are ready.',
+        category: 'system',
+        createdAt: new Date().toISOString(),
+        read: false,
+      },
+    ])
+  );
 
-  useEffect(() => {
-    const img = new Image();
-    img.src = '/src/assets/images/motion_stage_cyber_1794171584517.jpg';
-    img.onload = () => setStageBgImg(img);
+  const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
+  const [engineStatus, setEngineStatus] = useState<MotionEngineStatusPayload | null>(null);
+  const [capabilities, setCapabilities] = useState<ProductionCapabilitiesPayload | null>(null);
+  const [publishModalMedia, setPublishModalMedia] = useState<VaultMediaItem | null>(null);
+  const [publishModalPlatforms, setPublishModalPlatforms] = useState<SocialPlatform[] | undefined>(undefined);
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+
+  const addNotification = useCallback(
+    (title: string, detail: string, category: AppNotification['category'] = 'system') => {
+      const entry: AppNotification = {
+        id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        detail,
+        category,
+        createdAt: new Date().toISOString(),
+        read: false,
+      };
+      setNotifications((prev) => {
+        const next = [entry, ...prev].slice(0, 40);
+        try {
+          localStorage.setItem('jarvas_notifs_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) => {
+      const next = prev.map((n) => ({ ...n, read: true }));
+      try {
+        localStorage.setItem('jarvas_notifs_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const addLocalAsset = useCallback((asset: Omit<LocalAssetItem, 'id' | 'createdAt'>) => {
+    const full: LocalAssetItem = {
+      ...asset,
+      id: `asset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    };
+    setLocalAssets((prev) => {
+      const next = [full, ...prev].slice(0, 40);
+      try {
+        localStorage.setItem('jarvas_assets_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   }, []);
 
-  const checkFastApiStatus = async (url: string) => {
+  const removeLocalAsset = useCallback((id: string) => {
+    setLocalAssets((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      try {
+        localStorage.setItem('jarvas_assets_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const appendHistory = useCallback((entry: Omit<GenerationHistoryEntry, 'id' | 'createdAt'>) => {
+    const fullEntry: GenerationHistoryEntry = {
+      ...entry,
+      id: `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    };
+    setGenerationHistory((prev) => {
+      const next = [fullEntry, ...prev].slice(0, 30);
+      try {
+        localStorage.setItem('jarvas_history_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleFavoriteMedia = (id: string) => {
+    setFavoriteMediaIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [id, ...prev];
+      try {
+        localStorage.setItem('jarvas_fav_media_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const loadDashboard = useCallback(async () => {
     try {
-      const res = await fetch(`${url}/api/engine/status`, { signal: AbortSignal.timeout(2500) });
-      if (res.ok) {
-        setFastApiConnected(true);
-      } else {
-        setFastApiConnected(false);
+      await ensureOwnerSession();
+      const [dashRes, statusRes, capRes] = await Promise.all([
+        apiFetch('/api/publishing/dashboard'),
+        fetch('/api/motion/status'),
+        fetch('/api/production/capabilities'),
+      ]);
+      if (dashRes.ok) {
+        setDashboard(await dashRes.json());
+      }
+      if (statusRes.ok) {
+        setEngineStatus(await statusRes.json());
+      }
+      if (capRes.ok) {
+        setCapabilities(await capRes.json());
       }
     } catch {
-      setFastApiConnected(false);
+      // non-blocking
     }
-  };
+  }, []);
 
-  const handleQuickDemo = () => {
-    setCharacterImageSrc('/src/assets/images/demo_portrait_urban_1794171584540.jpg');
-    setSelectedPreset({
-      id: 'cyber-kpop',
-      title: 'Cyber K-Pop Wave',
-      genre: 'K-Pop / Wave',
-      duration: 15,
-      bpm: 128,
-      difficulty: 'Intermediate',
-      description: 'Crisp synchronous arm isolations, fluid body wave, and sharp pelvic rhythm accents.',
-      signatureMoves: ['Fluid Torso Wave', 'Synchronized Shoulder Snap', 'Cross-Step Glide'],
-      cameraStyle: '3D Push-In Zooms & Lateral Tracking Pans',
-      expressionStyle: 'Confident Stage Smile & Eyebrow Accents',
-      previewColor: '#8b5cf6',
-    });
-    setReferenceVideoSrc(null);
-    setReferenceVideoDuration(15);
-    setSettings((prev) => ({
-      ...prev,
-      duration: 15,
-      quality: '1080p',
-      motionAccuracy: 'High',
-      enableCameraMotionTransfer: true,
-      enableFacialExpressions: true,
-      enableHandTracking: true,
-    }));
-    setGenerationResult(null);
-    setErrorMessage(null);
-    setKlingErrorNotice(null);
-  };
-
-  const handleReset = () => {
-    setCharacterImageSrc(null);
-    setCharacterFile(undefined);
-    setReferenceVideoSrc(null);
-    setReferenceVideoDuration(15);
-    setSelectedPreset(null);
-    setGenerationResult(null);
-    setErrorMessage(null);
-    setKlingErrorNotice(null);
-    setIsGenerating(false);
-  };
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   const handleImageSelected = (src: string, file?: File) => {
-    setCharacterImageSrc(src);
+    setCharacterImageSrc(src || null);
     setCharacterFile(file);
     setErrorMessage(null);
+    setEngineNotice(null);
   };
 
   const handleVideoSelected = (
@@ -170,737 +317,815 @@ export default function App() {
     meta?: { duration: number; styleId?: string; bpm?: number }
   ) => {
     setReferenceVideoSrc(src || null);
+    setReferenceVideoFile(file);
     if (meta?.duration) {
       setReferenceVideoDuration(meta.duration);
       setSettings((prev) => ({ ...prev, duration: meta.duration }));
     }
     setErrorMessage(null);
+    setEngineNotice(null);
   };
 
-  // Run generation via Built-in Engine fallback
-  const runBuiltinGeneration = async () => {
-    if (!characterImageSrc) return;
-    setKlingErrorNotice(null);
-    setIsGenerating(true);
+  const handleUseChoreographyTemplate = (tpl: ExploreTemplateItem) => {
+    setCharacterImageSrc(tpl.imagePath);
+    setCharacterFile(undefined);
+    setSelectedPreset(tpl.preset);
+    setReferenceVideoDuration(tpl.duration);
+    setSettings((prev) => ({
+      ...prev,
+      aspectRatio: tpl.aspectRatio,
+      duration: tpl.duration,
+    }));
     setGenerationResult(null);
+    setErrorMessage(null);
+    setEngineNotice(null);
+    setActiveTab('motion_control');
+  };
 
-    try {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = characterImageSrc;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = () => reject(new Error('Failed to load character image'));
-      });
+  const handleSaveDanceProjectToCloud = async () => {
+    if (!user) {
+      await signInWithGoogle();
+      return;
+    }
+    const projTitle = selectedPreset?.title ? `Motion · ${selectedPreset.title}` : 'Custom Motion Transfer';
+    await saveStudioProject({
+      type: 'dance',
+      title: projTitle,
+      status: 'active',
+      thumbnailUrl: characterImageSrc || undefined,
+      configSummary: `${settings.aspectRatio} · ${settings.quality} · Orientation ${settings.characterOrientation} · ${settings.duration}s`,
+    });
+    setProjectSavedNotice(`Saved "${projTitle}" to My Projects.`);
+  };
 
-      const danceStyle = selectedPreset?.id || 'cyber-kpop';
-      const bpm = analysisData?.estimatedBpm || selectedPreset?.bpm || 120;
+  const handleOpenPublishModal = (mediaItem: VaultMediaItem, platforms?: SocialPlatform[]) => {
+    setPublishModalMedia(mediaItem);
+    setPublishModalPlatforms(platforms);
+    setIsPublishModalOpen(true);
+  };
 
-      const result = await synthesizeMotionVideo(
-        img,
-        danceStyle,
-        bpm,
-        settings,
-        stageBgImg,
-        (p) => setPipelineProgress(p)
-      );
-
-      setGenerationResult(result);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Generation failed');
-    } finally {
-      setIsGenerating(false);
+  const handleOpenPublishHub = () => {
+    const mediaList = dashboard?.media || [];
+    if (mediaList.length > 0) {
+      handleOpenPublishModal(mediaList[0]);
+    } else {
+      setActiveTab('published');
     }
   };
 
-  // Main Generation Dispatcher
-  const handleGenerate = async () => {
-    // Prevent duplicate submissions
-    if (isGenerating) return;
+  const handlePublishCurrentResult = (platforms?: SocialPlatform[]) => {
+    if (!generationResult?.mediaId || !dashboard) return;
+    const found = dashboard.media.find((m) => m.id === generationResult.mediaId);
+    if (found) handleOpenPublishModal(found, platforms);
+  };
 
-    // Validate inputs based on generation type
-    if (settings.generationType === 'text2video') {
-      if (!settings.prompt || !settings.prompt.trim()) {
-        setErrorMessage('Please enter a video prompt for Kling text-to-video generation.');
+  const handleGenerateDance = async () => {
+    if (isGenerating) return;
+    if (!characterImageSrc) {
+      setErrorMessage('Add a Character Image before generating.');
+      return;
+    }
+
+    if (settings.engineMode === 'fal_wan') {
+      setErrorMessage(null);
+      setEngineNotice(null);
+      setIsGenerating(true);
+      setPipelineProgress({
+        stage: 'synthesizing_frames',
+        percent: 25,
+        currentAction: 'Submitting motion job to Fal.ai Wan 2.1 / Veo engine...',
+      });
+      try {
+        const res = await apiFetch('/api/motion/fal/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            characterImage: characterFile ? await fileToDataUrl(characterFile) : characterImageSrc,
+            prompt: [
+              `${selectedPreset?.title || 'Dynamic choreography'} with orientation matching ${settings.characterOrientation}`,
+              settings.motionPrompt,
+              settings.motionBrush?.motionSummaryPrompt,
+            ]
+              .filter(Boolean)
+              .join('. '),
+            aspectRatio: settings.aspectRatio,
+            duration: settings.duration,
+          }),
+        });
+        const data = await res.json();
+        setIsGenerating(false);
+        if (!res.ok || !data.success) {
+          setEngineNotice({
+            title: 'FAL_KEY Required for Fal.ai Engine',
+            message: data.error || 'FAL_KEY is not configured on the server.',
+            requirements: data.requirements,
+          });
+          return;
+        }
+        addNotification('Fal.ai Motion Submitted', 'Job dispatched to Fal.ai queue.', 'render');
+        await loadDashboard();
+        return;
+      } catch (err: any) {
+        setIsGenerating(false);
+        setErrorMessage(err?.message || 'Fal.ai request failed.');
         return;
       }
-    } else if (settings.generationType === 'image2video') {
-      if (!characterImageSrc) {
-        setErrorMessage('Please upload or select an image to animate with Kling AI.');
-        return;
-      }
-    } else {
-      // motion-control
-      if (!characterImageSrc) {
-        setErrorMessage('Please upload or select a photograph of the person first.');
-        return;
-      }
+    }
+
+    if (!referenceVideoFile) {
+      setErrorMessage(
+        'Add an MP4, MOV, or WebM reference dance video in "Add Motion Video" so Wan 2.2 / MimicMotion can transfer its exact choreography onto your character.'
+      );
+      return;
     }
 
     setErrorMessage(null);
-    setKlingErrorNotice(null);
+    setEngineNotice(null);
     setIsGenerating(true);
     setGenerationResult(null);
 
-    // If Official Kling AI Engine is selected
-    if (settings.engineMode === 'kling_official') {
-      try {
-        let endpointUrl = '/api/kling/motion-control';
-        let payload: any = {};
+    const runTitle = selectedPreset?.title ? `Motion Control · ${selectedPreset.title}` : 'JARVAS Motion Control';
+    let jobId: string | null = null;
+    if (user) {
+      jobId = await createRenderJob({
+        module: 'dance',
+        title: runTitle,
+        provider: settings.engineMode === 'mimicmotion_comfyui' ? 'MimicMotion ComfyUI' : 'Wan 2.2 Animate',
+        status: 'processing',
+        progress: 12,
+      });
+    }
 
-        if (settings.generationType === 'text2video') {
-          endpointUrl = '/api/kling/v1/videos/text2video';
-          payload = {
-            prompt: settings.prompt.trim(),
-            negativePrompt: settings.negativePrompt,
-            model: settings.klingModel || 'kling-v1-6',
-            duration: settings.duration === 10 ? 10 : 5,
-            mode: settings.quality === '1080p' ? 'pro' : 'std',
-            aspectRatio: settings.aspectRatio || '16:9',
-            cfgScale: settings.cfgScale || 0.5,
-          };
-          setPipelineProgress({
-            stage: 'extracting_motion',
-            percent: 10,
-            currentAction: `Submitting Text-to-Video prompt to Kling AI (${settings.klingModel || 'kling-v1-6'})...`,
-          });
-        } else if (settings.generationType === 'image2video') {
-          endpointUrl = '/api/kling/v1/videos/image2video';
-          payload = {
-            image: characterImageSrc,
-            prompt: settings.prompt?.trim() || 'High quality cinematic animation, natural realistic movement',
-            negativePrompt: settings.negativePrompt,
-            model: settings.klingModel || 'kling-v1-6',
-            duration: settings.duration === 10 ? 10 : 5,
-            mode: settings.quality === '1080p' ? 'pro' : 'std',
-            cfgScale: settings.cfgScale || 0.5,
-          };
-          setPipelineProgress({
-            stage: 'extracting_motion',
-            percent: 10,
-            currentAction: `Submitting Image-to-Video task to Kling AI (${settings.klingModel || 'kling-v1-6'})...`,
-          });
-        } else {
-          // motion-control
-          endpointUrl = '/api/kling/motion-control';
-          payload = {
-            characterImage: characterImageSrc,
-            referenceVideo: referenceVideoSrc || selectedPreset?.id || 'cyber-kpop',
-            prompt: settings.prompt,
-            characterOrientation: settings.characterOrientation,
-            keepAudio: settings.keepAudio,
-            mode: settings.quality === '1080p' ? 'pro' : 'std',
-            duration: settings.duration,
-            bodyMotion: settings.bodyMotion,
-            faceMotion: settings.faceMotion,
-            headMotion: settings.headMotion,
-            cameraMotion: settings.cameraMotion,
-          };
-          setPipelineProgress({
-            stage: 'extracting_motion',
-            percent: 10,
-            currentAction: 'Connecting to Official Kling AI Motion Control 2.6 (Singapore)...',
-          });
-        }
-
-        // 1. Submit task to backend Kling endpoint
-        const submitResponse = await fetch(endpointUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+    try {
+      if (settings.engineMode === 'mimicmotion_comfyui') {
+        setPipelineProgress({
+          stage: 'extracting_motion',
+          percent: 15,
+          currentAction: 'Submitting DWPose + MimicMotion workflow to self-hosted ComfyUI GPU node...',
         });
 
-        const submitData = await submitResponse.json();
+        const res = await apiFetch('/api/motion/selfhosted/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            aspectRatio: settings.aspectRatio,
+            resolution: settings.quality,
+            duration: settings.duration,
+            motionStrength: settings.motionStrength,
+            danceSpeed: settings.danceSpeed,
+            backgroundMode: settings.backgroundMode,
+            preserveFace: settings.enableFacialExpressions,
+            preserveClothing: settings.preserveOriginalClothing,
+          }),
+        });
+        const data = await res.json();
+        setIsGenerating(false);
 
-        // Handle missing API credentials or insufficient credits
-        if (!submitResponse.ok || !submitData.success) {
-          setIsGenerating(false);
-          const errorMsg = submitData.error || 'Failed to submit task to Kling AI';
-          setKlingErrorNotice({
-            message: errorMsg,
-            code: submitData.code || (submitResponse.status === 401 ? 'AUTH_MISSING' : submitResponse.status === 402 ? 'INSUFFICIENT_CREDITS' : 'API_ERROR'),
+        if (!res.ok || !data.success) {
+          const msg = data.error || 'No self-hosted MimicMotion GPU server is configured.';
+          setEngineNotice({
+            title: 'Self-Hosted GPU / ComfyUI Node Required',
+            message: msg,
+            requirements: data.requirements,
+          });
+          if (jobId) await updateRenderJob(jobId, { status: 'setup_required', progress: 0, errorMessage: msg });
+          appendHistory({
+            title: runTitle,
+            engine: settings.engineMode,
+            aspectRatio: settings.aspectRatio,
+            quality: settings.quality,
+            duration: settings.duration,
+            status: 'setup_required',
+            detail: msg,
           });
           return;
         }
 
-        const taskId = submitData.taskId;
-
-        // 2. Poll Task Query Endpoint
-        let pollCount = 0;
-        const maxPolls = 60; // 3 minutes max
-
-        const pollInterval = setInterval(async () => {
-          pollCount++;
-          try {
-            const taskRes = await fetch(`/api/kling/task/${taskId}?type=${settings.generationType}`);
-            const taskData = await taskRes.json();
-
-            if (taskData.success) {
-              const status = taskData.status;
-
-              if (status === 'succeed' && taskData.videoUrl) {
-                clearInterval(pollInterval);
-                setIsGenerating(false);
-
-                // Fetch video blob for native MP4 download & preview
-                const vidRes = await fetch(taskData.videoUrl);
-                const videoBlob = await vidRes.blob();
-                const videoUrl = URL.createObjectURL(videoBlob);
-
-                setGenerationResult({
-                  videoBlob,
-                  videoUrl,
-                  duration: settings.duration,
-                  previewThumbnail: characterImageSrc || '',
-                  telemetry: {
-                    fps: 30,
-                    resolution: settings.quality === '1080p' ? '1920x1080 (Kling Pro)' : '1280x720 (Kling Std)',
-                    motionFidelity: 99.4,
-                    identityMatch: 99.5,
-                    totalFrames: settings.duration * 30,
-                    cameraMotionTransferred: settings.cameraMotion,
-                    facialExpressionsTransferred: settings.faceMotion,
-                    handTrackingActive: settings.bodyMotion,
-                  },
-                });
-              } else if (status === 'failed') {
-                clearInterval(pollInterval);
-                setIsGenerating(false);
-                setErrorMessage(`Kling AI generation failed: ${taskData.errorMessage || 'Video generation could not be completed'}`);
-              } else {
-                // Task still processing
-                const pct = Math.min(15 + Math.floor((pollCount / maxPolls) * 80), 92);
-                const modeLabel = settings.generationType === 'text2video' ? 'Text-to-Video' : settings.generationType === 'image2video' ? 'Image-to-Video' : 'Motion Control 2.6';
-                setPipelineProgress({
-                  stage: 'synthesizing_frames',
-                  percent: pct,
-                  currentAction: `Kling AI ${modeLabel} rendering [Task: ${taskId.substring(0, 8)}...] (${status})...`,
-                });
-              }
-            }
-          } catch (pollErr: any) {
-            console.warn('Poll error:', pollErr);
-          }
-
-          if (pollCount >= maxPolls) {
-            clearInterval(pollInterval);
-            setIsGenerating(false);
-            setErrorMessage('Kling task query timed out. You can check the task status again or use the built-in engine.');
-          }
-        }, 3000);
-
-        return;
-      } catch (err: any) {
-        setIsGenerating(false);
-        setKlingErrorNotice({
-          message: err.message || 'Error communicating with Kling AI API',
+        if (jobId) await updateRenderJob(jobId, { status: 'queued', progress: 40 });
+        setEngineNotice({
+          title: 'Submitted to Local ComfyUI MimicMotion Node',
+          message: `Job ${data.taskId} queued on ${data.comfyUrl}.`,
         });
         return;
       }
-    }
 
-    // Otherwise, run built-in neural motion engine
-    await runBuiltinGeneration();
+      setPipelineProgress({
+        stage: 'extracting_motion',
+        percent: 16,
+        currentAction: 'Preparing character image & reference dance video for Wan 2.2 Animate...',
+      });
+
+      const imageInput = characterFile ? await fileToDataUrl(characterFile) : characterImageSrc;
+      const videoInput = await fileToDataUrl(referenceVideoFile);
+
+      const submitRes = await apiFetch('/api/motion/wan/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          characterImage: imageInput,
+          referenceVideo: videoInput,
+          resolution: settings.quality,
+          aspectRatio: settings.aspectRatio,
+          duration: settings.duration,
+          danceSpeed: settings.danceSpeed,
+          backgroundMode: settings.backgroundMode,
+          motionStrength: settings.motionStrength,
+          preserveFace: settings.enableFacialExpressions,
+          preserveClothing: settings.preserveOriginalClothing,
+        }),
+      });
+      const submitData = await submitRes.json();
+
+      if (!submitRes.ok || !submitData.success) {
+        setIsGenerating(false);
+        const msg = submitData.error || 'Unable to start Wan 2.2 Animate task.';
+        setEngineNotice({
+          title:
+            submitData.code === 'MISSING_REPLICATE_TOKEN'
+              ? 'REPLICATE_API_TOKEN Required for Wan 2.2 Animate'
+              : 'Wan 2.2 Animate Execution Notice',
+          message: msg,
+          requirements: submitData.requirements,
+        });
+        if (jobId) await updateRenderJob(jobId, { status: 'setup_required', progress: 0, errorMessage: msg });
+        appendHistory({
+          title: runTitle,
+          engine: settings.engineMode,
+          aspectRatio: settings.aspectRatio,
+          quality: settings.quality,
+          duration: settings.duration,
+          status: 'setup_required',
+          detail: msg,
+        });
+        return;
+      }
+
+      const taskId: string = submitData.taskId;
+      let pollCount = 0;
+      const maxPolls = 120;
+
+      const pollInterval = setInterval(async () => {
+        pollCount++;
+        try {
+          const taskRes = await apiFetch(
+            `/api/motion/wan/task/${encodeURIComponent(taskId)}?aspectRatio=${encodeURIComponent(
+              settings.aspectRatio
+            )}&duration=${Math.round(settings.duration)}&title=${encodeURIComponent(runTitle)}`
+          );
+          const taskData = await taskRes.json();
+          if (!taskRes.ok) {
+            clearInterval(pollInterval);
+            setIsGenerating(false);
+            const errMsg = taskData.error || 'Failed to check Wan 2.2 Animate task status.';
+            setErrorMessage(errMsg);
+            if (jobId) await updateRenderJob(jobId, { status: 'failed', progress: 0, errorMessage: errMsg });
+            return;
+          }
+
+          if (taskData.status === 'succeed' && taskData.videoUrl) {
+            clearInterval(pollInterval);
+            const vidRes = await apiFetch(taskData.videoUrl);
+            const videoBlob = await vidRes.blob();
+            const localObjectUrl = URL.createObjectURL(videoBlob);
+            setIsGenerating(false);
+            setGenerationResult({
+              mediaId: taskData.mediaId,
+              sourceEngine: 'wan-2.2-animate',
+              aspectRatio: settings.aspectRatio,
+              videoBlob,
+              videoUrl: localObjectUrl,
+              duration: settings.duration,
+              previewThumbnail: characterImageSrc || '',
+              telemetry: {
+                fps: 24,
+                resolution: settings.aspectRatio === '9:16' ? '1080x1920 (9:16)' : '1920x1080',
+                motionFidelity: Math.round(settings.motionStrength * 100),
+                identityMatch: Math.round(settings.identityWeight * 100),
+                totalFrames: Math.round(settings.duration * 24),
+                cameraMotionTransferred: settings.cameraMotion,
+                facialExpressionsTransferred: settings.faceMotion,
+                handTrackingActive: settings.enableHandTracking,
+              },
+            });
+            if (jobId) {
+              await updateRenderJob(jobId, { status: 'completed', progress: 100, outputMediaId: taskData.mediaId });
+            }
+            addNotification('Motion Control Ready', `${runTitle} rendered and saved to vault.`, 'render');
+            await loadDashboard();
+          } else if (taskData.status === 'failed') {
+            clearInterval(pollInterval);
+            setIsGenerating(false);
+            setErrorMessage(`Wan 2.2 Animate task failed: ${taskData.errorMessage || 'Unknown GPU error'}`);
+          } else {
+            const pct = Math.min(94, taskData.progress || 30 + Math.floor(pollCount * 1.2));
+            setPipelineProgress({
+              stage: 'synthesizing_frames',
+              percent: pct,
+              currentAction: `Wan 2.2 Animate transferring choreography [${taskData.status}]...`,
+            });
+          }
+        } catch {
+          // continue
+        }
+        if (pollCount >= maxPolls) {
+          clearInterval(pollInterval);
+          setIsGenerating(false);
+          setErrorMessage('Wan 2.2 Animate generation timed out while waiting for GPU worker.');
+        }
+      }, 3000);
+    } catch (err: any) {
+      setIsGenerating(false);
+      setErrorMessage(err?.message || 'Unexpected error submitting motion transfer job.');
+    }
+  };
+
+  const wanReady = Boolean(engineStatus?.engines?.wan22?.configured);
+  const comfyOnline = Boolean(engineStatus?.engines?.mimicMotionSelfHosted?.online);
+  const mediaList = dashboard?.media || [];
+  const connectedAccounts = dashboard?.accounts || [];
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const launchVideoGen = (mode: 'text-to-video' | 'image-to-video', customPrompt?: string) => {
+    setVideoGenInitialMode(mode);
+    setVideoGenInitialPrompt(customPrompt);
+    setActiveTab('video_gen');
   };
 
   return (
-    <div className="min-h-screen bg-[#06070a] text-slate-100 flex flex-col font-sans selection:bg-purple-600 selection:text-white pb-24 lg:pb-0">
-      {/* Top Navigation */}
-      <Navbar
-        onQuickDemo={handleQuickDemo}
-        onReset={handleReset}
-        hasActiveProject={Boolean(characterImageSrc || referenceVideoSrc || generationResult)}
+    <div className="min-h-screen bg-[#050608] text-slate-100 flex font-sans selection:bg-emerald-500 selection:text-black">
+      {/* Desktop Left Sidebar */}
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((v) => !v)}
+        user={user}
+        account={account}
+        onSignIn={signInWithGoogle}
+        onSignOut={signOutUser}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8" id="studio">
-        {/* Studio Hero Kicker & Official Kling Badge */}
-        <section className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-3">
-          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-400 font-mono">
-            <span className="text-cyan-400 font-semibold flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Official Kling AI 2.6 Engine</span>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-purple-400 font-semibold">Motion Control API</span>
-            <span aria-hidden="true">·</span>
-            <span>3D Camera & Facial Transfer</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-emerald-400 font-semibold">1080p MP4</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white font-sans text-balance">
-            Kling AI Motion Control{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-indigo-300 to-cyan-400">
-              Choreography Studio
-            </span>
-          </h1>
-
-          <p className="text-xs sm:text-base text-slate-400 leading-relaxed text-balance">
-            Directly integrated with the official Kling AI Motion Control 2.6 API. Upload a person's photo and a 30s dance reference video. Kling AI transfers the full body motion, camera zooms, and facial expressions onto the character with consistent identity.
-          </p>
-        </section>
-
-        {/* Kling AI Credential Notice / Error Banner */}
-        {klingErrorNotice && (
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-purple-950/40 via-slate-900/80 to-cyan-950/40 border border-purple-500/40 shadow-xl space-y-3 animate-fadeIn">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-cyan-400 shrink-0">
-                  <Cpu className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs sm:text-sm font-bold text-white">
-                    {klingErrorNotice.code === 'AUTH_MISSING'
-                      ? 'Kling AI API Key Required (KLING_API_KEY)'
-                      : klingErrorNotice.code === 'AUTH_INVALID'
-                      ? 'Invalid Kling AI Credentials'
-                      : klingErrorNotice.code === 'INSUFFICIENT_CREDITS'
-                      ? 'Insufficient Kling AI Account Credits'
-                      : klingErrorNotice.code === 'RATE_LIMIT'
-                      ? 'Kling AI Rate Limit Exceeded'
-                      : 'Kling AI API Notice'}
-                  </h4>
-                  <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                    {klingErrorNotice.message}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setKlingErrorNotice(null)}
-                className="text-xs text-slate-400 hover:text-white underline p-1 min-h-[36px]"
-              >
-                Dismiss
-              </button>
-            </div>
-
-            <div className="pt-2 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <span className="text-[11px] text-slate-400 font-mono">
-                {klingErrorNotice.code === 'INSUFFICIENT_CREDITS'
-                  ? 'Please top up your balance in the Kling AI Developer Console or switch to local generation.'
-                  : 'Add KLING_API_KEY to your server-side .env file to enable live Singapore API calls.'}
-              </span>
-              <button
-                onClick={runBuiltinGeneration}
-                className="w-full sm:w-auto px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 min-h-[40px] shrink-0 active:scale-95"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>Generate with Built-in Engine (Free)</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Error Alert */}
-        {errorMessage && (
-          <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs flex items-center justify-between gap-3 animate-shake">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-            <button
-              onClick={() => setErrorMessage(null)}
-              className="text-xs text-red-300 hover:text-white underline p-1 min-h-[36px]"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Result Workspace */}
-        {generationResult && (
-          <ResultWorkspace
-            result={generationResult}
-            referenceVideoSrc={referenceVideoSrc}
-            characterImgSrc={characterImageSrc || ''}
-            selectedPreset={selectedPreset}
-            analysisData={analysisData}
-            onRegenerate={() => setGenerationResult(null)}
-          />
-        )}
-
-        {/* Main Upload / Prompt Workspace depending on Kling mode */}
-        {settings.generationType === 'text2video' ? (
-          /* Text-to-Video Inspiration Laboratory */
-          <div className="glass-panel rounded-2xl p-5 sm:p-6 border border-purple-500/30 bg-gradient-to-b from-[#0e111d] to-[#080a12] space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-pink-400 font-mono text-xs font-bold">
-                  <FileText className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                    Kling AI Text-to-Video Laboratory
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Generate cinematic scenes directly from descriptive text prompts using Kling {settings.klingModel || 'kling-v1-6'}.
-                  </p>
-                </div>
-              </div>
-              <span className="text-xs font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-500/30 px-2.5 py-1 rounded-lg">
-                Official API ({settings.aspectRatio || '16:9'})
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-300">
-                Prompt Inspiration Quick-Picks (Click to load):
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {[
-                  {
-                    title: 'Cyberpunk Dancer',
-                    prompt: 'A cybernetic street dancer executing sharp pop-and-lock isolations in neon-drenched Tokyo alley, holographic reflections on wet asphalt, cinematic volumetric purple lighting, 8k resolution, photorealistic masterpiece.',
-                  },
-                  {
-                    title: 'Cosmic Floating Odyssey',
-                    prompt: 'Cinematic tracking shot of an astronaut floating serenely through glowing nebula dust and crystalline space debris, celestial purple and turquoise lighting, photorealistic physics, 8k render.',
-                  },
-                  {
-                    title: 'High-Fashion Runway Walk',
-                    prompt: 'A model in an iridescent silk gown walking down a minimalist architectural runway in Paris, slow-motion fabric dynamics, studio rim lighting, photorealistic facial details, hyper-detailed.',
-                  },
-                  {
-                    title: 'High-Speed Cyber Drift',
-                    prompt: 'A sleek futuristic vehicle drifting through a rain-soaked neon highway at midnight, glowing light trails, lens flares, ultra-realistic motion blur, cinematic camera panning, 4k 60fps look.',
-                  },
-                ].map((item, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setSettings((prev) => ({ ...prev, prompt: item.prompt }))}
-                    className="p-3 text-left rounded-xl bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-purple-500/50 transition-all group"
-                  >
-                    <div className="text-xs font-bold text-slate-200 group-hover:text-cyan-300 transition-colors">
-                      {item.title}
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-                      {item.prompt}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : settings.generationType === 'image2video' ? (
-          /* Image-to-Video 2-Column Workspace */
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-stretch">
-            <div className="h-full">
-              <ImageUploadCard
-                imageSrc={characterImageSrc}
-                onImageSelected={handleImageSelected}
-                detectedMeta={analysisData?.personIdentity}
-              />
-            </div>
-
-            <div className="h-full glass-panel rounded-2xl p-5 sm:p-6 border border-cyan-500/30 bg-gradient-to-b from-[#0e111d] to-[#080a12] flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 font-mono text-xs font-bold">
-                      <ImageIcon className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                        Kling AI Image Animation
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Animate your uploaded image with fluid physical dynamics & cinematic camera.
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-500/30 px-2.5 py-1 rounded-lg">
-                    {settings.klingModel || 'kling-v1-6'}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-300 space-y-2">
-                  <div className="font-semibold text-white flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>How Image-to-Video Works in Kling AI</span>
-                  </div>
-                  <p className="text-slate-400 leading-relaxed text-[11px]">
-                    Kling AI preserves the exact face identity, hairstyle, clothes, and colors from your photo while generating realistic 3D motions, subtle breathing, eye blinks, and dynamic camera movements.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-300">
-                    Quick Animation Directives (Click to append):
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      'Smiling warmly and looking toward camera',
-                      'Gentle wind blowing hair with subtle eye blinks',
-                      'Slow cinematic push-in zoom with shallow depth of field',
-                      'Dynamic turn and looking away smoothly',
-                    ].map((snippet, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            prompt: prev.prompt ? `${prev.prompt}, ${snippet}` : snippet,
-                          }))
-                        }
-                        className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-500/50 text-slate-300 hover:text-white transition-colors"
-                      >
-                        + {snippet}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/30 flex items-center justify-between text-xs font-mono text-purple-300">
-                <span>Duration: <strong>{settings.duration}s</strong></span>
-                <span>Mode: <strong>{settings.quality === '1080p' ? 'Pro 1080p' : 'Std 720p'}</strong></span>
-                <span>Status: <strong>Ready</strong></span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* Motion Control 2-Column Workspace (Default) */
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-stretch">
-            <div className="h-full">
-              <ImageUploadCard
-                imageSrc={characterImageSrc}
-                onImageSelected={handleImageSelected}
-                detectedMeta={analysisData?.personIdentity}
-              />
-            </div>
-
-            <div className="h-full">
-              <VideoUploadCard
-                videoSrc={referenceVideoSrc}
-                videoDuration={referenceVideoDuration}
-                onVideoSelected={handleVideoSelected}
-                selectedPreset={selectedPreset}
-                onSelectPreset={(p) => {
-                  setSelectedPreset(p);
-                  setReferenceVideoDuration(p.duration);
-                  setSettings((prev) => ({ ...prev, duration: p.duration }));
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Step 3: Kling Motion Control & Generation Parameters */}
-        <SettingsPanel
-          settings={settings}
-          onChange={(updated) => setSettings((prev) => ({ ...prev, ...updated }))}
-          referenceDuration={referenceVideoDuration}
+      {/* Main Content Shell */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen pb-20 lg:pb-0">
+        <TopNav
+          activeTab={activeTab}
+          feedTab={feedTab}
+          onSelectFeedTab={setFeedTab}
+          onSelectTab={setActiveTab}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          unreadCount={unreadCount}
+          user={user}
+          account={account}
+          onSignIn={signInWithGoogle}
+          onSignOut={signOutUser}
+          onOpenPublishHub={handleOpenPublishHub}
         />
 
-        {/* Primary Generate Button (Prevents duplicate submissions) */}
-        <div className="flex flex-col items-center justify-center pt-2 pb-4 space-y-3">
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={
-              isGenerating ||
-              (settings.generationType === 'text2video' ? !settings.prompt?.trim() : !characterImageSrc)
-            }
-            className={`w-full max-w-xl py-4 px-6 sm:px-8 rounded-2xl font-bold text-sm sm:text-base tracking-wide uppercase transition-all duration-300 flex items-center justify-center gap-3 shadow-2xl min-h-[52px] active:scale-[0.99] ${
-              isGenerating ||
-              (settings.generationType === 'text2video' ? !settings.prompt?.trim() : !characterImageSrc)
-                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-                : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:from-purple-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-purple-600/30 hover:shadow-cyan-500/30 border border-purple-400/30'
-            }`}
-          >
-            {isGenerating ? (
-              <>
-                <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                <span className="truncate">Generating with Kling AI...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-5 h-5 shrink-0" />
-                <span className="truncate">
-                  {settings.generationType === 'text2video'
-                    ? 'Generate Video with Kling AI (Text-to-Video)'
-                    : settings.generationType === 'image2video'
-                    ? 'Animate Image with Kling AI (Image-to-Video)'
-                    : 'Generate with Kling Motion Control 2.6'}
-                </span>
-                <ArrowRight className="w-5 h-5 ml-1 shrink-0" />
-              </>
-            )}
-          </button>
+        {/* Mobile / App Top Menu Strip */}
+        <MobileTopMenuStrip
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          user={user}
+          onSignIn={signInWithGoogle}
+        />
 
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-xs text-slate-400 font-mono text-center">
-            <span className="flex items-center gap-1.5">
-              <Camera className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Camera Tracking Transferred</span>
-            </span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span className="flex items-center gap-1.5">
-              <Smile className="w-3.5 h-3.5 text-purple-400" />
-              <span>Face Expressions</span>
-            </span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span className="flex items-center gap-1.5">
-              <Hand className="w-3.5 h-3.5 text-pink-400" />
-              <span>Full-Body Kinematics</span>
-            </span>
-          </div>
-        </div>
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
+          {activeTab === 'home' && (
+            <JarvasHomeView
+              feedTab={feedTab}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onNavigate={setActiveTab}
+              onLaunchPromptInVideoGen={(p) => launchVideoGen('text-to-video', p)}
+              onOpenMotionWithImage={(img) => {
+                setCharacterImageSrc(img);
+                setCharacterFile(undefined);
+                setActiveTab('motion_control');
+              }}
+              onSelectTrend={(trend: TrendCarouselItem) => {
+                setCharacterImageSrc(trend.thumbnailUrl);
+                setCharacterFile(undefined);
+                const matchedPreset = PRESET_DANCES.find((p) => p.id === trend.presetRefId) || PRESET_DANCES[0];
+                setSelectedPreset(matchedPreset);
+                setSettings((prev) => ({
+                  ...prev,
+                  motionPrompt: trend.prompt,
+                }));
+                setActiveTab('motion_control');
+              }}
+            />
+          )}
 
-        {/* Reference Library Section */}
-        <section id="reference-library" className="pt-8 border-t border-slate-800/80">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-lg font-bold text-white tracking-wide font-sans">
-                Kling Choreography Reference Library
-              </h2>
-              <p className="text-xs text-slate-400">
-                Signature dance routines compatible with Kling Motion Control 2.6
-              </p>
-            </div>
-            <span className="text-xs font-mono text-slate-400">Max 30s</span>
-          </div>
+          {(activeTab === 'explore' || activeTab === 'community') && (
+            <ExploreAndCommunityView
+              mode={activeTab === 'community' ? 'community' : 'explore'}
+              searchQuery={searchQuery}
+              onUseTemplate={handleUseChoreographyTemplate}
+              onLaunchPromptInVideoGen={(p) => launchVideoGen('text-to-video', p)}
+            />
+          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {[
-              {
-                title: 'Cyber K-Pop Wave',
-                bpm: 128,
-                difficulty: 'Intermediate',
-                camera: 'Push-In Zooms & Tracking Pan',
-                expression: 'Confident Smile & Eyebrow Lifts',
-                genre: 'K-Pop Pop',
-              },
-              {
-                title: 'Urban Street Bounce',
-                bpm: 104,
-                difficulty: 'Advanced',
-                camera: 'Low-Angle Tilt & Downbeat Jars',
-                expression: 'Chin-Up Swagger & Eye Contact',
-                genre: 'Hip-Hop Groove',
-              },
-              {
-                title: 'Neon Shuffle & Glide',
-                bpm: 132,
-                difficulty: 'Intermediate',
-                camera: 'Wide Horizon Tracking & Feet Focus',
-                expression: 'High-Energy Smile & Gaze Track',
-                genre: 'EDM Cutting Shapes',
-              },
-              {
-                title: 'Electro Funk Popping',
-                bpm: 118,
-                difficulty: 'Expert',
-                camera: 'Punch-Zooms on Downbeat Hits',
-                expression: 'Robotic Eye Isolation & Head Snaps',
-                genre: 'Funk Animation',
-              },
-            ].map((card, i) => (
-              <div
-                key={i}
-                className="glass-panel rounded-xl p-4 border border-slate-800 hover:border-purple-500/40 transition-colors bg-[#0a0d18]"
-              >
-                <div className="flex items-center justify-between text-xs font-mono text-cyan-400 mb-2">
-                  <span>{card.bpm} BPM</span>
-                  <span className="text-slate-500">{card.difficulty}</span>
+          {activeTab === 'omni' && (
+            <OmniStudioView
+              onNavigate={setActiveTab}
+              onLaunchInVideoGen={(p) => launchVideoGen('text-to-video', p)}
+            />
+          )}
+
+          {activeTab === 'all_tools' && <AllToolsDirectoryView onNavigate={setActiveTab} />}
+
+          {activeTab === 'api' && <ApiDeveloperView capabilities={capabilities} />}
+
+          {activeTab === 'my_space' && (
+            <MySpaceView
+              user={user}
+              account={account}
+              onSignIn={signInWithGoogle}
+              onNavigate={setActiveTab}
+            />
+          )}
+
+          {(activeTab === 'video_gen' || activeTab === 'generate') && (
+            <VideoGenerationView
+              key={`${videoGenInitialMode}-${videoGenInitialPrompt?.slice(0, 12) || ''}`}
+              initialMode={videoGenInitialMode}
+              initialPrompt={videoGenInitialPrompt}
+              media={mediaList}
+              favoriteIds={favoriteMediaIds}
+              searchQuery={searchQuery}
+              capabilities={capabilities}
+              selectedModel={selectedModel}
+              onSelectModel={setSelectedModel}
+              onToggleFavorite={toggleFavoriteMedia}
+              onRefreshVault={loadDashboard}
+              onOpenPublishModal={handleOpenPublishModal}
+              onAddNotification={addNotification}
+            />
+          )}
+
+          {(activeTab === 'motion_control' || activeTab === 'dance_clone') && (
+            <MotionControlView
+              isDanceCloneMode={activeTab === 'dance_clone'}
+              characterImageSrc={characterImageSrc}
+              onImageSelected={handleImageSelected}
+              referenceVideoSrc={referenceVideoSrc}
+              referenceVideoDuration={referenceVideoDuration}
+              onVideoSelected={handleVideoSelected}
+              selectedPreset={selectedPreset}
+              onSelectPreset={(p) => {
+                setSelectedPreset(p);
+                setReferenceVideoDuration(p.duration);
+                setSettings((prev) => ({ ...prev, duration: p.duration }));
+              }}
+              settings={settings}
+              onChangeSettings={(updated) => setSettings((prev) => ({ ...prev, ...updated }))}
+              engineStatus={engineStatus}
+              generationHistory={generationHistory}
+              isGenerating={isGenerating}
+              onGenerate={handleGenerateDance}
+              generationResult={generationResult}
+              onResetResult={() => setGenerationResult(null)}
+              analysisData={analysisData}
+              errorMessage={errorMessage}
+              onDismissError={() => setErrorMessage(null)}
+              engineNotice={engineNotice}
+              onDismissEngineNotice={() => setEngineNotice(null)}
+              onSaveProject={handleSaveDanceProjectToCloud}
+              projectSavedNotice={projectSavedNotice}
+              onDismissSavedNotice={() => setProjectSavedNotice(null)}
+              onPublishToSocial={handlePublishCurrentResult}
+              onOpenArchSpecs={() => setIsArchModalOpen(true)}
+              onNavigateTab={setActiveTab}
+              onSelectVideoGenMode={(m) => launchVideoGen(m)}
+            />
+          )}
+
+          {activeTab === 'story_studio' && (
+            <StoryStudioView onRefreshVault={loadDashboard} onOpenPublishModal={handleOpenPublishModal} />
+          )}
+
+          {activeTab === 'image_gen' && (
+            <ImageGenerationView
+              localAssets={localAssets}
+              onAddAsset={addLocalAsset}
+              onAddNotification={addNotification}
+            />
+          )}
+
+          {activeTab === 'ai_avatar' && (
+            <AIAvatarView
+              onRefreshVault={loadDashboard}
+              onOpenPublishModal={handleOpenPublishModal}
+              onAddNotification={addNotification}
+            />
+          )}
+
+          {activeTab === 'canvas' && <CanvasWorkspaceView />}
+
+          {(activeTab === 'assets' ||
+            activeTab === 'projects' ||
+            activeTab === 'downloads' ||
+            activeTab === 'published' ||
+            activeTab === 'liked') && (
+            <AssetsAndProjectsView
+              mode={activeTab}
+              media={mediaList}
+              localAssets={localAssets}
+              onAddLocalAsset={addLocalAsset}
+              onRemoveLocalAsset={removeLocalAsset}
+              favoriteMediaIds={favoriteMediaIds}
+              onToggleFavoriteMedia={toggleFavoriteMedia}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onOpenPublishModal={handleOpenPublishModal}
+              onRefreshVault={loadDashboard}
+              onNavigate={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'notifications' && (
+            <NotificationsView notifications={notifications} onMarkAllRead={markAllNotificationsRead} />
+          )}
+
+          {activeTab === 'help' && <HelpSupportView onNavigate={setActiveTab} />}
+
+          {activeTab === 'plans' && <PricingPlansView onGoToSettings={() => setActiveTab('settings')} />}
+
+          {activeTab === 'settings' && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                <div>
+                  <h2 className="text-xl font-bold text-white tracking-tight">
+                    JARVAS Account, AI Engines &amp; Social Channels
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Manage your Google creator profile, AI GPU tokens, character library, and OAuth social accounts.
+                  </p>
                 </div>
-                <h3 className="text-sm font-bold text-white">{card.title}</h3>
-                <p className="text-xs text-slate-400 mt-1">{card.genre}</p>
-                <div className="mt-2 text-[10px] text-cyan-300 font-mono">
-                  Cam: {card.camera}
+
+                <button
+                  type="button"
+                  onClick={() => setIsArchModalOpen(true)}
+                  className="px-4 py-2 text-xs font-semibold text-emerald-300 bg-emerald-950/40 border border-emerald-500/35 rounded-xl flex items-center gap-1.5 min-h-[40px]"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>Architecture Specs</span>
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-[#0b0d12] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-mono text-emerald-400 uppercase">Creator Account (Firebase Auth)</div>
+                  <div className="text-base font-bold text-white mt-0.5">
+                    {user ? `${user.displayName || 'Creator'} (${user.email})` : 'Guest Creator'}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    {user
+                      ? '100% FREE · Unlimited access across all JARVAS studios'
+                      : '100% FREE — Sign in with Google only if you want cloud project sync.'}
+                  </div>
                 </div>
-                <div className="text-[10px] text-purple-300 font-mono mt-0.5">
-                  Face: {card.expression}
+                <div className="flex items-center gap-2">
+                  {user && (
+                    <select
+                      value={account?.preferredEngine || 'wan_replicate'}
+                      onChange={(e) => updateUserPreferences({ preferredEngine: e.target.value })}
+                      className="px-3 py-2 text-xs bg-[#050608] border border-white/10 rounded-xl text-white min-h-[40px]"
+                    >
+                      <option value="wan_replicate">Default: Wan 2.2 Cloud</option>
+                      <option value="fal_wan">Default: Fal.ai Wan 2.1</option>
+                      <option value="mimicmotion_comfyui">Default: MimicMotion GPU</option>
+                    </select>
+                  )}
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={signOutUser}
+                      className="px-4 py-2 text-xs font-semibold text-slate-200 bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl min-h-[40px]"
+                    >
+                      Sign Out
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={signInWithGoogle}
+                      className="px-4 py-2 text-xs font-extrabold text-[#04070a] bg-gradient-to-r from-[#4ade80] to-[#22c55e] rounded-xl min-h-[40px]"
+                    >
+                      Sign In with Google
+                    </button>
+                  )}
                 </div>
               </div>
-            ))}
-          </div>
-        </section>
-      </main>
 
-      {/* Progress Stepper Modal */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl bg-[#0b0d12] border border-white/[0.08] p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-white flex items-center gap-2">
+                      <Cpu className="w-4 h-4 text-emerald-400" />
+                      <span>Wan 2.1 / Wan 2.2 &amp; Fal.ai</span>
+                    </span>
+                    <span className={`text-xs font-mono ${wanReady ? 'text-emerald-400' : 'text-amber-300'}`}>
+                      {wanReady ? 'Configured' : 'Token Required'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Open-weights video &amp; motion transfer via <code className="text-emerald-300">REPLICATE_API_TOKEN</code> or <code className="text-emerald-300">FAL_KEY</code>.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-[#0b0d12] border border-white/[0.08] p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-white flex items-center gap-2">
+                      <Server className="w-4 h-4 text-indigo-400" />
+                      <span>Self-Hosted MimicMotion (ComfyUI)</span>
+                    </span>
+                    <span className={`text-xs font-mono ${comfyOnline ? 'text-emerald-400' : 'text-slate-400'}`}>
+                      {comfyOnline ? 'Online' : 'Offline / Unconfigured'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Private CUDA workstation integration via <code className="text-emerald-300">COMFYUI_URL</code>.
+                  </p>
+                </div>
+              </div>
+
+              <CharacterLibraryView />
+              <RenderQueueView />
+
+              <SocialAccountsPanel
+                accounts={connectedAccounts}
+                setup={dashboard?.setup}
+                onRefreshDashboard={loadDashboard}
+              />
+
+              <PublishingDashboard
+                accounts={connectedAccounts}
+                media={mediaList}
+                jobs={dashboard?.jobs || []}
+                onRefreshDashboard={loadDashboard}
+                onOpenPublishModal={handleOpenPublishModal}
+              />
+
+              <HistoryActivityView
+                generationHistory={generationHistory}
+                jobs={dashboard?.jobs || []}
+                media={mediaList}
+                onGoToStudio={() => setActiveTab('motion_control')}
+              />
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Persistent JARVAS AI Assistant */}
+      <JarvasChatDrawer activeTab={activeTab} />
+
       {isGenerating && <PipelineModal progress={pipelineProgress} />}
 
-      {/* Architecture Specs Modal */}
-      <ArchitectureSpecsModal
-        isOpen={isArchModalOpen}
-        onClose={() => setIsArchModalOpen(false)}
+      <PublishModal
+        isOpen={isPublishModalOpen}
+        onClose={() => setIsPublishModalOpen(false)}
+        media={publishModalMedia}
+        accounts={connectedAccounts}
+        initialPlatforms={publishModalPlatforms}
+        onCompleted={loadDashboard}
       />
 
-      {/* Android Bottom Navigation Bar for Mobile Viewports */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#07080d]/95 backdrop-blur-xl border-t border-purple-500/20 px-3 py-2 flex items-center justify-around shadow-2xl safe-area-bottom">
-        <a
-          href="#studio"
-          className="flex flex-col items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-white p-1 min-h-[44px] justify-center"
-        >
-          <Film className="w-5 h-5 text-purple-400" />
-          <span>Studio</span>
-        </a>
+      <ArchitectureSpecsModal isOpen={isArchModalOpen} onClose={() => setIsArchModalOpen(false)} />
 
-        <a
-          href="#reference-library"
-          className="flex flex-col items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-white p-1 min-h-[44px] justify-center"
-        >
-          <Zap className="w-5 h-5 text-cyan-400" />
-          <span>Dances</span>
-        </a>
-
-        <button
-          onClick={handleGenerate}
-          disabled={isGenerating || !characterImageSrc}
-          className="w-12 h-12 -mt-4 rounded-full bg-gradient-to-r from-purple-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-purple-600/40 active:scale-95 disabled:opacity-50"
-          title="Generate Video"
-          aria-label="Generate Dance Video"
-        >
-          <Sparkles className="w-6 h-6" />
-        </button>
-
-        <a
-          href="#fastapi-backend"
-          className="flex flex-col items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-white p-1 min-h-[44px] justify-center"
-        >
-          <Server className="w-5 h-5 text-emerald-400" />
-          <span>FastAPI</span>
-        </a>
-
-        <button
-          onClick={() => setIsArchModalOpen(true)}
-          className="flex flex-col items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-white p-1 min-h-[44px] justify-center"
-        >
-          <Info className="w-5 h-5 text-pink-400" />
-          <span>Specs</span>
-        </button>
-      </nav>
-
-      {/* Desktop Footer */}
-      <footer className="border-t border-slate-900 bg-[#040508] py-8 text-xs text-slate-500 font-sans hidden lg:block" id="architecture">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-300">JARVAS AI</span>
-            <span aria-hidden="true">·</span>
-            <span>Official Kling AI Motion Control 2.6 Integration</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-cyan-400">Singapore API Endpoint</span>
-          </div>
-
-          <div className="flex items-center gap-6 text-slate-400">
-            <a
-              href="https://kling.ai/document-api/api/video/motion-control/2-6"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-slate-200 transition-colors flex items-center gap-1"
-            >
-              <span>Kling API Docs</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <a href="#studio" className="hover:text-slate-200 transition-colors">
-              Back to Studio
-            </a>
+      {/* Mobile Create Quick-Launch Drawer triggered by BIG GREEN + CENTER BUTTON */}
+      {isCreateMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex items-end justify-center bg-black/75 backdrop-blur-sm p-3">
+          <div className="w-full max-w-md rounded-2xl bg-[#0d1016] border border-white/15 p-4 space-y-3 mb-14 animate-fadeIn">
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+              <span className="text-sm font-extrabold text-white">Create with JARVAS</span>
+              <button
+                type="button"
+                onClick={() => setIsCreateMenuOpen(false)}
+                className="w-8 h-8 rounded-lg bg-white/5 text-slate-300 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              {[
+                {
+                  label: 'Text to Video',
+                  desc: 'Generate cinema shots from text prompts',
+                  icon: Video,
+                  action: () => launchVideoGen('text-to-video'),
+                },
+                {
+                  label: 'Image to Video',
+                  desc: 'Animate any portrait or scene still',
+                  icon: ImageIcon,
+                  action: () => launchVideoGen('image-to-video'),
+                },
+                {
+                  label: 'Motion Control',
+                  desc: 'Motion Control 3.0 character & dance transfer',
+                  icon: Activity,
+                  action: () => setActiveTab('motion_control'),
+                },
+                {
+                  label: 'Dance Clone',
+                  desc: 'Side-by-side dance choreography cloning',
+                  icon: Sparkles,
+                  action: () => setActiveTab('dance_clone'),
+                },
+                {
+                  label: 'Story Mode',
+                  desc: 'Netflix-style Unreal Engine 5 episode series',
+                  icon: Clapperboard,
+                  action: () => setActiveTab('story_studio'),
+                },
+              ].map((opt) => {
+                const Icon = opt.icon;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => {
+                      opt.action();
+                      setIsCreateMenuOpen(false);
+                    }}
+                    className="p-3 rounded-xl bg-[#050608] hover:bg-white/[0.06] border border-white/[0.08] flex items-center gap-3 text-left"
+                  >
+                    <span className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-xs font-bold text-white">{opt.label}</div>
+                      <div className="text-[11px] text-slate-400">{opt.desc}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </footer>
+      )}
+
+      {/* MOBILE APP BOTTOM NAV BAR: Home | Explore | + BIG GREEN CENTER BUTTON | Assets | My Space */}
+      <nav
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#07080c]/95 backdrop-blur-xl border-t border-white/[0.08] px-2 py-1.5 flex items-center justify-around"
+        aria-label="Mobile Bottom Navigation"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('home')}
+          className={`flex flex-col items-center gap-0.5 text-[11px] font-medium px-2 py-1 min-h-[44px] justify-center ${
+            activeTab === 'home' ? 'text-white' : 'text-slate-400'
+          }`}
+        >
+          <Home className={`w-4 h-4 ${activeTab === 'home' ? 'text-emerald-400' : 'text-slate-400'}`} />
+          <span>Home</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('explore')}
+          className={`flex flex-col items-center gap-0.5 text-[11px] font-medium px-2 py-1 min-h-[44px] justify-center ${
+            activeTab === 'explore' ? 'text-white' : 'text-slate-400'
+          }`}
+        >
+          <Compass className={`w-4 h-4 ${activeTab === 'explore' ? 'text-emerald-400' : 'text-slate-400'}`} />
+          <span>Explore</span>
+        </button>
+
+        {/* + BIG GREEN CENTER BUTTON */}
+        <button
+          type="button"
+          onClick={() => setIsCreateMenuOpen((v) => !v)}
+          className="-mt-5 w-12 h-12 rounded-2xl bg-gradient-to-br from-[#4ade80] to-[#22c55e] text-[#04070a] shadow-lg shadow-emerald-500/35 flex items-center justify-center border-2 border-[#050608] active:scale-95 transition-transform"
+          aria-label="Open Quick Create Menu"
+        >
+          <Plus className="w-6 h-6 stroke-[2.8]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('assets')}
+          className={`flex flex-col items-center gap-0.5 text-[11px] font-medium px-2 py-1 min-h-[44px] justify-center ${
+            activeTab === 'assets' ? 'text-white' : 'text-slate-400'
+          }`}
+        >
+          <FolderOpen className={`w-4 h-4 ${activeTab === 'assets' ? 'text-emerald-400' : 'text-slate-400'}`} />
+          <span>Assets</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('my_space')}
+          className={`flex flex-col items-center gap-0.5 text-[11px] font-medium px-2 py-1 min-h-[44px] justify-center ${
+            activeTab === 'my_space' ? 'text-white' : 'text-slate-400'
+          }`}
+        >
+          <UserIcon className={`w-4 h-4 ${activeTab === 'my_space' ? 'text-emerald-400' : 'text-slate-400'}`} />
+          <span>My Space</span>
+        </button>
+      </nav>
     </div>
   );
 }

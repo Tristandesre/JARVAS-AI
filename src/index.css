@@ -5,7 +5,7 @@
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
   }
-  
+
   body {
     font-family: var(--font-sans);
     background-color: #06070a;
@@ -18,27 +18,52 @@
   }
 }
 
-/* Custom glow and backdrop effects */
+.studio-panel {
+  background: linear-gradient(180deg, rgba(17, 20, 31, 0.94) 0%, rgba(10, 12, 19, 0.98) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.studio-card {
+  background: rgba(14, 17, 26, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
 .glass-panel {
-  background: rgba(13, 15, 24, 0.75);
+  background: rgba(13, 16, 25, 0.84);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.16);
 }
 
-.glass-panel-hover {
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.glass-panel-hover:hover {
-  border-color: rgba(139, 92, 246, 0.35);
-  box-shadow: 0 0 25px -5px rgba(124, 58, 237, 0.18);
+.animate-fadeIn {
+  animation: fadeIn 0.22s ease-out forwards;
 }
 
-.gradient-glow-purple {
-  background: radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.15) 0%, transparent 70%);
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.gradient-glow-blue {
-  background: radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.12) 0%, transparent 70%);
+::-webkit-scrollbar-track {
+  background: #06070a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e2433;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
 }

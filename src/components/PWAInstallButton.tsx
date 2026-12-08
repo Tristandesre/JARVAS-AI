@@ -20,8 +20,8 @@ export const PWAInstallButton: React.FC = () => {
       {isInstallable ? (
         <button
           onClick={install}
-          className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 rounded-xl shadow-md shadow-emerald-600/25 transition-all active:scale-95 whitespace-nowrap shrink-0 min-h-[44px]"
-          title="Install JARVAS AI on your Android Home Screen"
+          className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 rounded-xl shadow-md shadow-emerald-600/25 transition-all active:scale-95 whitespace-nowrap shrink-0 min-h-[40px]"
+          title="Install DanceMotion AI on your Android Home Screen"
         >
           <Smartphone className="w-4 h-4" />
           <span>Install Android App</span>
@@ -29,10 +29,10 @@ export const PWAInstallButton: React.FC = () => {
       ) : (
         <button
           onClick={() => setShowAndroidGuide(true)}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-900/80 hover:bg-slate-800 rounded-xl border border-slate-700 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
           title="How to install on Android Chrome"
         >
-          <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
+          <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
           <span className="hidden sm:inline">Add to Home Screen</span>
           <span className="sm:hidden">Install</span>
         </button>

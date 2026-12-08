@@ -68,16 +68,16 @@ export const PipelineModal: React.FC<PipelineModalProps> = ({ progress }) => {
             </div>
             <div>
               <h3 className="text-base font-bold text-white tracking-wide font-sans">
-                JARVAS AI Neural Motion Transfer
+                DanceMotion AI Motion Transfer
               </h3>
               <p className="text-xs text-slate-400 font-mono">
-                Real-time Video Synthesis Pipeline Active
+                Video Synthesis Pipeline Active
               </p>
             </div>
           </div>
 
           <div className="text-right">
-            <div className="text-2xl font-extrabold font-mono text-cyan-400 tabular-nums">
+            <div className="text-2xl font-extrabold font-mono text-indigo-400 tabular-nums">
               {progress.percent}%
             </div>
             <div className="text-[10px] text-slate-500 uppercase tracking-wider font-mono">
@@ -89,14 +89,14 @@ export const PipelineModal: React.FC<PipelineModalProps> = ({ progress }) => {
         {/* Progress Bar */}
         <div className="mt-5 w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
           <div
-            className="bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-400 h-full rounded-full transition-all duration-300 ease-out"
+            className="bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-400 h-full rounded-full transition-all duration-300 ease-out"
             style={{ width: `${progress.percent}%` }}
           />
         </div>
 
         {/* Live Action Status */}
         <div className="mt-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs text-slate-300 font-mono flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping shrink-0" />
+          <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
           <span className="truncate">{progress.currentAction}</span>
         </div>
 

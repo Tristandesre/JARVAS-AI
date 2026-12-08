@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, RefreshCw, Video, Smartphone } from 'lucide-react';
+import { Sparkles, RefreshCw, Video } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
@@ -12,7 +12,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onQuickDemo, onReset, hasActiveP
   return (
     <header className="sticky top-0 z-40 w-full border-b border-purple-500/15 bg-[#07080d]/90 backdrop-blur-xl">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8 h-16">
-        {/* Zone 1: Wordmark & Android PWA Badge */}
+        {/* Wordmark & Android PWA Badge */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-purple-500/20 ring-1 ring-purple-400/30">
             <Video className="w-5 h-5 text-white" />
@@ -27,33 +27,34 @@ export const Navbar: React.FC<NavbarProps> = ({ onQuickDemo, onReset, hasActiveP
               </span>
             </div>
             <span className="text-[9px] sm:text-[10px] text-slate-400 font-mono tracking-wider uppercase -mt-0.5">
-              Motion Transfer Studio
+              AI Dance Motion Copying Studio
             </span>
           </div>
         </div>
 
-        {/* Zone 2: Navigation Links (hidden on mobile, in bottom bar) */}
-        <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-slate-300">
+        {/* Navigation Links */}
+        <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-300">
           <a href="#studio" className="hover:text-white transition-colors whitespace-nowrap shrink-0 text-white font-semibold">
-            Motion Studio
+            Dance Studio
+          </a>
+          <a href="#social-accounts" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+            Social Accounts
+          </a>
+          <a href="#publishing-dashboard" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+            Publishing Queue
           </a>
           <a href="#reference-library" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-            Dance Library
-          </a>
-          <a href="#advanced-motion" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-            Camera & Face Specs
-          </a>
-          <a href="#fastapi-backend" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-            FastAPI Backend
+            Choreography Guide
           </a>
         </nav>
 
-        {/* Zone 3: Primary Actions & PWA Install Button */}
+        {/* Primary Actions */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <PWAInstallButton />
 
           {hasActiveProject && (
             <button
+              type="button"
               onClick={onReset}
               className="p-2 sm:px-3 sm:py-2 text-xs font-medium text-slate-400 hover:text-white bg-slate-900/60 hover:bg-slate-800 rounded-xl border border-slate-800 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[44px]"
               title="Reset current project"
@@ -65,12 +66,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onQuickDemo, onReset, hasActiveP
           )}
 
           <button
+            type="button"
             onClick={onQuickDemo}
             className="px-3 sm:px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 rounded-xl shadow-md shadow-purple-600/25 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 min-h-[44px]"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Quick Demo</span>
-            <span className="sm:hidden">Demo</span>
+            <span className="hidden sm:inline">Load Sample</span>
+            <span className="sm:hidden">Sample</span>
           </button>
         </div>
       </div>
